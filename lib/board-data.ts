@@ -7,7 +7,7 @@ import { boardItem, onBoard, specsFrom, type BoardItem, type Spec } from "./boar
 import { OWNER, samStandsIn } from "./config";
 import { gh } from "./github";
 import { encodeRef } from "./records";
-import { channel as requestsChannel, messageLink } from "./slack";
+import { appMessageLink, channel as requestsChannel } from "./slack";
 import { isDeleted } from "./tracker";
 import { londonDate } from "./time";
 
@@ -29,7 +29,7 @@ export async function boardItems(now: number, all?: Loaded[]): Promise<BoardItem
       who: names.get(l.card.requester) ?? "someone",
       askedAt: Number(l.thread) * 1000,
       lastAt: l.messages.reduce((t, m) => Math.max(t, Number(m.ts) * 1000), Number(l.thread) * 1000),
-      threadUrl: await messageLink(ch, l.thread),
+      threadUrl: await appMessageLink(ch, l.thread),
       samStandsIn: samStandsIn(now),
     });
     if (onBoard(item, now)) out.push(item);
