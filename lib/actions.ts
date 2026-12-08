@@ -156,6 +156,13 @@ export async function allRequests(channel: string, now: number): Promise<Loaded[
   return out;
 }
 
+/** A grilled idea's spec, read when its build starts. Missing = an error, never a build without it (rule 1). */
+async function specText(path: string): Promise<string> {
+  const text = await fileNow("fomo-app-requests", path);
+  if (!text) throw new Error(`The spec ${path} is missing from fomo-app-requests`);
+  return text;
+}
+
 export function buildsRunning(all: Loaded[]): number {
   return all.filter((l) => l.card.stage === "building").length;
 }
@@ -189,6 +196,7 @@ export async function startBuild(l: Loaded, approver: "sam" | "jamie", running: 
     rules: principles.trim() ? `${rules}\n\n${principles.trim()}` : rules,
     jamieApproved: approver === "jamie",
     today: londonDate(now),
+    spec: l.card.specPath ? await specText(l.card.specPath) : undefined,
   });
   const issue = await openBuildIssue(app.repo, issueTitle(l.card.summary!), body);
   l.card.issue = issue.number;

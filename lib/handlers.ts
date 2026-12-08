@@ -1,6 +1,7 @@
 /** Slack events (new requests, replies), buttons and forms, and the builder's report back. */
 import { undoSpotted } from "./elsewhere";
 import { canClear } from "./board";
+import { appFromSpec } from "./grill/spec-card";
 import {
   DONE_ELSEWHERE_FROM,
   answerBlocks,
@@ -20,7 +21,7 @@ import {
   type Built,
   type Verdict,
 } from "./blocks";
-import { APPROVER_EMAIL, MAX_CATCH_UPS, MAX_LOOKS, NOTES_FILES, OWNER_EMAIL, PRINCIPLES_FILE, decidesAsJamie, deciderEmail, QUESTIONS_REPO, appByKey, canLookInto, personByEmail } from "./config";
+import { APPS, APPROVER_EMAIL, MAX_CATCH_UPS, MAX_LOOKS, NOTES_FILES, OWNER_EMAIL, PRINCIPLES_FILE, decidesAsJamie, deciderEmail, QUESTIONS_REPO, appByKey, canLookInto, personByEmail } from "./config";
 import { assess, type Image } from "./claude";
 import { closeIssue, closePr, fileNow, mergePr, openQuestionIssue, overlapSinceBuilt, rebuild } from "./github";
 import { questionIssueBody, questionIssueTitle } from "./issue";
@@ -308,6 +309,11 @@ async function startLook(l: Loaded, app: NonNullable<ReturnType<typeof appByKey>
 const rootOf = (l: Loaded) => l.messages.find((m) => m.ts === l.thread)?.text ?? "";
 const isStepUp = (l: Loaded) => l.card.scope !== "new_idea";
 
+const buildable = (key: string) => {
+  const a = appByKey(key);
+  return !!a && a.mode !== "not_offered";
+};
+
 const GATE_ASKED = "This is a bigger idea, so I've asked Sam on the Team Dashboard whether it should get the full grill. I'll carry on here once it's decided.";
 
 /** Sam's buttons for a request that's a new idea, or stepped up to one: in his DM, and in the thread. */
@@ -443,6 +449,16 @@ export async function boardAction(refValue: string, action: string, text: string
       if (!u.isOwner) return no("Jamie decides on proposals.");
       if (c.stage !== "proposal") return moved;
       if (action === "decline") return text ? ok("Declined.", () => submitted("decline", ref, text, u.id)) : no("Say why in the box: the person who asked will see it.");
+      if (action === "build_it" && !buildable(c.app)) {
+        // A grilled idea whose spec named no single app we build (8 Dec 2026): ask which, in the same box.
+        const picked = appFromSpec(text);
+        if (!picked) return no(`I need to know which app this goes in: type its name in the box (${APPS.filter((a) => a.mode !== "not_offered").map((a) => a.name).join(", ")}), then press Build it again.`);
+        c.app = picked;
+        return ok("Building it.", async () => {
+          await save(l);
+          await proposalDecision(l, "build_it", u);
+        });
+      }
       const missing = missingNeeds(c.needs);
       if (action === "build_it" && missing.length) {
         const list = missing.map((n) => `${n.what}${n.where ? ` (${n.where})` : ""}`).join("; ");

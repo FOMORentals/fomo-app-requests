@@ -40,6 +40,7 @@ export type BoardItem = {
   prUrl: string;
   previewUrl: string;
   actions: BoardAction[];
+  specUrl: string; // a grilled idea's spec (Jamie, 8 Dec 2026)
 };
 
 export type Spec = { title: string; date: string; url: string };
@@ -113,6 +114,7 @@ export function boardItem(o: { ref: string; card: Card; firstText: string; who: 
     prUrl: c.prUrl,
     previewUrl: c.preview,
     actions: actionsOf(c),
+    specUrl: c.specPath ? `https://github.com/FOMORentals/fomo-app-requests/blob/main/${c.specPath}` : "",
   };
 }
 

@@ -37,6 +37,7 @@ export function issueBody(o: {
   rules: string; // FOMO engineering rules, so the builder works by them
   jamieApproved: boolean;
   today: string;
+  spec?: string; // a grilled idea's whole spec (specs/...), the thing to build (Jamie, 8 Dec 2026)
 }): string {
   const { card, app } = o;
   const s = card.summary;
@@ -49,6 +50,7 @@ export function issueBody(o: {
     "## What to build (confirmed by the requester)",
     plain(s),
   ];
+  if (o.spec?.trim()) parts.push("", "## The spec (agreed in a full grill: build this)", "", o.spec.trim().slice(0, 30000));
   const given = (card.needs ?? []).filter((n) => n.value.trim());
   if (given.length) {
     parts.push("", "## Details the team supplied (use exactly these)", ...given.map((n) => `- ${n.what}: **${n.value}**`));
@@ -77,7 +79,7 @@ export function issueBody(o: {
       `Jamie read this as a proposal, with the reasons above, and pressed Build it on ${o.today}. That is his go-ahead for exactly what those reasons name (for example extra Rentman calls): build it and don't stop for them. Stop only for something the reasons don't mention, and say what it is.`,
     );
   }
-  parts.push("", "<details><summary>The Slack thread</summary>", "", "```", o.thread.replace(/```/g, "'''"), "```", "", "</details>");
+  parts.push("", "<details><summary>The Slack thread</summary>", "", "```", threadFor(o.thread, Boolean(o.spec?.trim())).replace(/```/g, "'''"), "```", "", "</details>");
   parts.push("", "<details><summary>FOMO engineering rules</summary>", "", o.rules, "", "</details>");
   return parts.join("\n");
 }
@@ -119,4 +121,10 @@ export function questionIssueBody(o: {
     "",
     "</details>",
   ].join("\n");
+}
+
+/** A grill thread runs long and the spec already holds what it agreed: keep the issue under GitHub's 65,536 characters. */
+function threadFor(thread: string, hasSpec: boolean): string {
+  const max = hasSpec ? 12000 : 40000;
+  return thread.length > max ? `${thread.slice(0, max)}\n… (cut here; the whole thread is in Slack)` : thread;
 }
