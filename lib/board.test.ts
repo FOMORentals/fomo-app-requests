@@ -51,6 +51,13 @@ test("the board offers the same buttons as Slack", () => {
   assert.deepEqual(actionsOf(card("live")), []);
 });
 
+test("cards waiting on the team can be cleared; nothing else can", () => {
+  for (const s of ["grilling", "confirm", "reframe"] as const) assert.deepEqual(actionsOf(card(s)), ["clear"]);
+  assert.deepEqual(actionsOf(card("explained", { verdict: "unsure" })), ["clear"]);
+  assert.deepEqual(actionsOf(card("explained", { verdict: "broken" })), []);
+  assert.deepEqual(actionsOf(card("gate")), ["gate_grill", "gate_small", "gate_park"]);
+});
+
 test("a card is short: title, one-line problem and change", () => {
   const i = item(card("proposal", { summary, tier: "bigger", reasons: "touches Pay now", app: "portal", pendingSince: NOW - 3600_000 }));
   assert.equal(i.title, summary.title);

@@ -321,6 +321,10 @@ after Jamie wrote "I'm checking this one now", Rosie's reply to him made the bot
   on every request) and a "Leave it to me" button (one more tap; joining in already says it).
 
 ## The App requests board (Jamie, 8 Dec 2026)
+- **Clear** (Jamie, 8 Dec 2026, "how do I get rid of these? They're obvs out of date"): any card waiting on the team
+  (a question that errored, a requester who never answered, a "couldn't tell" answer) has a Clear button for Jamie or
+  Sam. It closes the request quietly (no thread post, no DM); a reply in the thread reopens it, as with "closed".
+  Clicking a card on the board also opens its Slack thread.
 Jamie found the Slack side too much: about 77 messages to him in two weeks across six places, and a 300-word
 proposal. Decided the same day ("Agree", then "build it"):
 - **Jamie and Sam see and decide on a board**, the "App requests" tab on the Team Dashboard (Jamie and Sam only):
