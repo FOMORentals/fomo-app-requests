@@ -94,6 +94,7 @@ export type Card = {
   // Requests that clash with or repeat another one (Jamie, 24 Nov 2026: "too many cooks").
   relatedKind: "" | "duplicate" | "clash";
   relatedUrl: string; // link to the other request's post
+  specPath: string; // a grilled idea's spec in this repo (specs/...): the build reads it (Jamie, 8 Dec 2026)
   relatedWhy: string; // one line: whose request, when, and how they overlap
 };
 
@@ -152,6 +153,7 @@ export function newCard(requester: string): Card {
     liveDm: "",
     relatedKind: "",
     relatedUrl: "",
+    specPath: "",
     relatedWhy: "",
   };
 }

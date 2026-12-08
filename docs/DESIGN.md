@@ -321,6 +321,11 @@ after Jamie wrote "I'm checking this one now", Rosie's reply to him made the bot
   on every request) and a "Leave it to me" button (one more tap; joining in already says it).
 
 ## The App requests board (Jamie, 8 Dec 2026)
+- **Specs join the Build it flow** (Jamie, 8 Dec 2026, decision card: "Merge into the flow"). A finished grill's spec
+  becomes a proposal card under Needs Jamie (Needs Sam while he stands in): Build it / Not now / Decline, with a link
+  to the spec. A team member's grill uses its request card; Sam's own /grill gets a new one. The app is the request's,
+  else the one app the spec names; if none, Build it asks which. The build issue carries the whole spec. The board's
+  Specs tab is gone. Grills still never build by themselves.
 - **No decision buttons in Slack threads** (Jamie, 8 Dec 2026 evening, on Will's M&D grill: "why was that button in
   Slack?"). Sam's Grill it / Keep it small / Park is on the board only; the thread just says Sam is deciding on the
   Team Dashboard, then shows the outcome. The status card's "Done elsewhere (Jamie)" button is gone; the cron redraws

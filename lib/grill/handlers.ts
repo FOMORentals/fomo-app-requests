@@ -1,14 +1,17 @@
 /**
  * Sam's grill (Jamie, 23 Nov 2026): `/grill <idea>`, Sam only. The bot opens a thread in #app-requests and runs
  * Matt Pocock's grilling skill there, round by round. When the skill's frontier is empty, Sam confirms the shared
- * understanding, and the spec goes to Jamie only: a Slack DM with the .md, and a copy in this repo's specs/ folder.
- * Nothing goes into the build queue; Jamie decides what is built.
+ * understanding and the spec is saved in this repo's specs/ folder. It then goes on the App requests board as a
+ * proposal (Build it / Not now / Decline), and a build reads the whole spec (Jamie, 8 Dec 2026).
  *
  * Slack is the database, as for requests: the grill's state is metadata on the bot's first message in the thread.
  * External calls: Slack, GitHub (reads, and one file written to specs/ per spec), Anthropic. No new scheduled job.
  */
-import { APPS, GRILLERS, OWNER, OWNER_EMAIL, personByEmail } from "../config";
-import { botId, load, save } from "../actions";
+import { APPS, GRILLERS, appByKey, OWNER, OWNER_EMAIL, personByEmail } from "../config";
+import { botId, load, markChanged, save } from "../actions";
+import { cardBlocks } from "../blocks";
+import { cardMeta, newCard } from "../records";
+import { specProposal } from "./spec-card";
 import { fileNow, gh } from "../github";
 import { report } from "../report";
 import { channel as requestsChannel, fileBase64, messageLink, replies, slack, userEmail, type Meta, type SlackMessage } from "../slack";
@@ -70,8 +73,8 @@ function rootText(g: Grill): string {
 function rootBlocks(g: Grill): object[] {
   const status =
     g.stage === "sent"
-      ? `📄 Done: the spec${g.title ? ` "${g.title}"` : ""} went to Jamie. He decides whether it gets built.`
-      : "Answer in the thread. Screenshots welcome. When we're done, the spec goes to Jamie. Nothing is built from here.";
+      ? `📄 Done: the spec${g.title ? ` "${g.title}"` : ""} is on the Team Dashboard, where Jamie or Sam decide whether it gets built.`
+      : "Answer in the thread. Screenshots welcome. When we're done, the spec goes on the Team Dashboard for Jamie or Sam to decide.";
   return [
     { type: "section", text: { type: "mrkdwn", text: `🔥 *Grilling ${g.name}'s idea:* ${clip(g.idea, 2500)}` } },
     { type: "context", elements: [{ type: "mrkdwn", text: status }] },
@@ -175,7 +178,7 @@ export async function grillReply(e: any): Promise<boolean> {
   if (g.grill.stage === "thinking" || g.grill.stage === "writing") return true; // the running turn picks it up when it ends
   if (g.grill.stage === "sent") {
     const again = g.grill.name === "Sam" ? "Start a new one with `/grill` and your idea." : "Post a new request in #app-requests for anything else.";
-    await slack("chat.postMessage", { channel: g.channel, thread_ts: g.thread, text: `This grill is finished and the spec is with Jamie. ${again}` });
+    await slack("chat.postMessage", { channel: g.channel, thread_ts: g.thread, text: `This grill is finished and the spec is on the Team Dashboard. ${again}` });
     return true;
   }
   await round(g);
@@ -331,20 +334,22 @@ async function deliver(g: G): Promise<void> {
     const date = londonDate(Date.now());
     const spec = await writeSpec({ ...(await inputs()), who: interviewee(g.grill.name), turns: conversation(g.grill.idea, g.grill.name, msgs), date, link });
     const saved = await saveSpec(date, g.grill.name, spec.title, spec.markdown);
-    // No DM to Jamie: the spec is on the App requests board and in his morning message (Jamie, 8 Dec 2026).
-    // A team member's grill: Sam sent it for the full grill, so he gets the link too, and the request's card says where it went.
-    // Specs are on the board's Specs tab and in the morning message, not a DM (Jamie, 8 Dec 2026).
+    // The spec becomes a decision on the board, like any proposal: Build it / Not now / Decline (Jamie, 8 Dec 2026,
+    // "merge into the flow"). A team member's grill already has a request card; Sam's own /grill gets one here.
     const l = await load(g.channel, g.thread);
     if (l && l.card.stage === "grill") {
-      l.card.stage = "handed";
-      l.card.note = "Spec sent to Jamie";
+      specProposal(l.card, spec, saved.path, Date.now());
       await save(l);
+    } else if (!l) {
+      const card = specProposal(newCard(g.grill.by), spec, saved.path, Date.now());
+      await slack("chat.postMessage", { channel: g.channel, thread_ts: g.thread, text: "Request status", blocks: cardBlocks(card, appByKey(card.app)), metadata: cardMeta(card) });
+      markChanged();
     }
     g.grill.stage = "sent";
     g.grill.title = spec.title.slice(0, 120);
     g.grill.spec = saved.url;
     await saveGrill(g);
-    await slack("chat.postMessage", { channel: g.channel, thread_ts: g.thread, text: `📄 Spec sent to Jamie: *${spec.title}*. He'll decide whether it gets built.` });
+    await slack("chat.postMessage", { channel: g.channel, thread_ts: g.thread, text: `📄 Spec written: *${spec.title}*. It's on the Team Dashboard to decide whether it gets built.` });
   } catch (err) {
     report(err, "grill.spec", { thread: g.thread });
     g.grill.stage = "confirm";
