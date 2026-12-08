@@ -727,11 +727,12 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
   if (!l) throw new Error(`Form ${callbackId}: request ${ref.thread} not found`);
   const name = await nameOf(userId);
   const title = l.card.summary?.title ?? "Request";
-  const app = appOf(l);
+  // Looked up only where a repo is needed: a grilled idea has no app, and Done elsewhere must still work on it (8 Dec 2026).
+  const app = () => appOf(l);
   if (callbackId === "done_elsewhere" && DONE_ELSEWHERE_FROM.includes(l.card.stage)) {
     if ((await userEmail(userId)) !== OWNER_EMAIL) return;
     const wasQuestion = isQuestion(l.card);
-    if (l.card.stage === "failed" && l.card.issue) await closeIssue(app.repo, l.card.issue, "completed").catch((e) => report(e, "done_elsewhere.close_issue"));
+    if (l.card.stage === "failed" && l.card.issue) await closeIssue(app().repo, l.card.issue, "completed").catch((e) => report(e, "done_elsewhere.close_issue"));
     l.card.stage = wasQuestion ? "answered" : "live";
     l.card.note = text;
     const pr = text.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/);
@@ -744,7 +745,7 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
     await postInThread(l.channel, l.thread, `<@${l.card.requester}> this is done ✅ ${name} sorted it outside this thread${text ? `: ${text}` : "."}`);
     await tellRequester(l, { spotted: false });
   } else if (callbackId === "retry" && l.card.stage === "failed") {
-    await rebuild(app.repo, l.card.issue, text ? `Try again, asked by ${name}, who adds:\n\n${text}` : `Try again, asked by ${name}.`);
+    await rebuild(app().repo, l.card.issue, text ? `Try again, asked by ${name}, who adds:\n\n${text}` : `Try again, asked by ${name}.`);
     l.card.stage = "building";
     l.card.startedAt = Date.now();
     await save(l);
@@ -757,15 +758,15 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
     await postInThread(l.channel, l.thread, `${name} supplied what was needed: "${text}"`);
     await proposalDecision(l, "build_it", { id: userId, email: OWNER_EMAIL, isOwner: true, isApprover: false });
   } else if (callbackId === "changes" && l.card.stage === "approval") {
-    await rebuild(app.repo, l.card.issue, `Changes asked by ${name}:\n\n${text}`);
+    await rebuild(app().repo, l.card.issue, `Changes asked by ${name}:\n\n${text}`);
     l.card.stage = "building";
     l.card.startedAt = Date.now();
     await save(l);
     await settle(l.card.approvalChannel, l.card.approvalTs, title, `Changes asked: ${text}`);
     await postInThread(l.channel, l.thread, `${name} asked for changes: "${text}". Rebuilding.`);
   } else if (callbackId === "reject" && l.card.stage === "approval") {
-    await closePr(app.repo, l.card.pr).catch((e) => report(e, "reject.close_pr"));
-    await closeIssue(app.repo, l.card.issue, "not_planned").catch((e) => report(e, "reject.close_issue"));
+    await closePr(app().repo, l.card.pr).catch((e) => report(e, "reject.close_pr"));
+    await closeIssue(app().repo, l.card.issue, "not_planned").catch((e) => report(e, "reject.close_issue"));
     l.card.stage = "declined";
     l.card.note = text;
     await save(l);
@@ -781,7 +782,7 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
   } else if (callbackId === "sam_comment" && l.card.stage === "proposal") {
     l.card.samComment = text;
     await save(l);
-    const base = { app, requester: l.card.requester, summary: l.card.summary!, card: l.card, size: l.card.size || "M", link: await link(l), value: encodeRef(l) };
+    const base = { app: app(), requester: l.card.requester, summary: l.card.summary!, card: l.card, size: l.card.size || "M", link: await link(l), value: encodeRef(l) };
     if (l.card.approvalChannel && l.card.approvalTs)
       await slack("chat.update", { channel: l.card.approvalChannel, ts: l.card.approvalTs, text: `Proposal: ${title}`, blocks: proposalBlocks({ ...base, forSam: false }) });
     await settle(l.card.copyChannel, l.card.copyTs, title, `Your comment went to Jamie: "${text}"`);
