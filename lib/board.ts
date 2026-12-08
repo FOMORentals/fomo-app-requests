@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60_000;
 
 export type Column = "team" | "jamie" | "sam" | "building" | "done";
 
-export type BoardAction = "build_it" | "not_now" | "decline" | "approve" | "changes" | "reject" | "retry" | "drop" | "done_elsewhere" | "gate_grill" | "gate_small" | "gate_park";
+export type BoardAction = "build_it" | "not_now" | "decline" | "approve" | "changes" | "reject" | "retry" | "drop" | "done_elsewhere" | "gate_grill" | "gate_small" | "gate_park" | "clear";
 
 /** Actions that need a few words from the person (the Slack buttons open a form for these). */
 export const NEEDS_TEXT: BoardAction[] = ["decline", "changes", "reject"];
@@ -75,7 +75,13 @@ export function actionsOf(c: Card): BoardAction[] {
   if (c.stage === "approval") a.push("approve", "changes", "reject");
   if (c.stage === "failed") a.push("retry", "drop");
   if (c.stage === "handed" || c.stage === "proposal" || c.stage === "failed") a.push("done_elsewhere");
+  if (canClear(c)) a.push("clear");
   return a;
+}
+
+/** Waiting on the team (stuck questions, quiet requesters, "couldn't tell" answers): Jamie or Sam can clear it off the board (Jamie, 8 Dec 2026). Pure. */
+export function canClear(c: Card): boolean {
+  return baseColumn(c) === "team";
 }
 
 /** One board card. Pure, tested. */

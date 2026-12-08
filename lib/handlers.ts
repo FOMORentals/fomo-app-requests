@@ -1,5 +1,6 @@
 /** Slack events (new requests, replies), buttons and forms, and the builder's report back. */
 import { undoSpotted } from "./elsewhere";
+import { canClear } from "./board";
 import {
   DONE_ELSEWHERE_FROM,
   answerBlocks,
@@ -476,6 +477,14 @@ export async function boardAction(refValue: string, action: string, text: string
         if (next) await next();
       });
     }
+    case "clear":
+      if (!canClear(c)) return moved;
+      // Quiet on purpose: no thread post, no DM. The requester can reopen it by replying (Jamie, 8 Dec 2026).
+      return ok("Cleared.", async () => {
+        c.stage = "closed";
+        c.askedAt = 0;
+        await save(l);
+      });
     case "done_elsewhere":
       if (!u.isOwner) return no("Only Jamie can mark this as done elsewhere.");
       if (!DONE_ELSEWHERE_FROM.includes(c.stage)) return moved;
