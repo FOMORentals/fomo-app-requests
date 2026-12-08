@@ -50,3 +50,9 @@ export function isMorningSlot(ms: number): boolean {
 export function londonHour(ms: number): number {
   return parts(ms).hour;
 }
+
+/** The 15-minute cron slot for Jamie's morning message: working days, 06:00–06:14 London (08:00 in Cape Town). */
+export function isDigestSlot(ms: number): boolean {
+  const p = parts(ms);
+  return isWorkingDay(ms) && p.hour === 6 && p.minute < 15;
+}

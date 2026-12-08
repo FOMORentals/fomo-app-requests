@@ -95,3 +95,6 @@ export const MAX_LOOKS = 2;
 /** Grill: at most this many rounds, of at most this many questions. */
 export const MAX_ROUNDS = 2;
 export const MAX_QUESTIONS = 3;
+
+/** The App requests board, a Team Dashboard tab for Jamie and Sam (Jamie, 8 Dec 2026). */
+export const BOARD_URL = "https://team-dashboard.fomorentals.co.uk/?tab=app-requests";
