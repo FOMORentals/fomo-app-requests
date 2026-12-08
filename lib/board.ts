@@ -152,3 +152,19 @@ export function digestText(items: BoardItem[], specs: Spec[], since: number, boa
   if (!lines.length) return "";
   return [`☀️ *App requests* · <${boardUrl}|Open the board>`, ...lines].join("\n");
 }
+
+export type ThreadMessage = { who: string; bot: boolean; text: string; at: number };
+
+/** Slack's markup as plain words for the board's conversation pop-up: mentions, links, entities. Pure, tested. */
+export function plainSlack(text: string, names: Map<string, string>): string {
+  return text
+    .replace(/<@([A-Z0-9]+)(?:\|([^>]+))?>/g, (_, id: string, label?: string) => `@${names.get(id) ?? label ?? "someone"}`)
+    .replace(/<#[A-Z0-9]+\|([^>]*)>/g, "#$1")
+    .replace(/<!(here|channel|everyone)>/g, "@$1")
+    .replace(/<(https?:[^|>]+)\|([^>]+)>/g, "$2 ($1)")
+    .replace(/<(https?:[^>]+)>/g, "$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .trim();
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actionsOf, boardItem, columnOf, digestText, oneLine, onBoard, specsFrom } from "./board";
+import { actionsOf, boardItem, columnOf, digestText, oneLine, onBoard, plainSlack, specsFrom } from "./board";
 import { newCard, type Card, type Stage } from "./records";
 import { isDigestSlot } from "./time";
 
@@ -128,4 +128,10 @@ test("while Sam stands in, Jamie's cards show under Needs Sam and his morning me
 
 test("Sam's Grill it / Keep it small / Park are on the board", () => {
   assert.deepEqual(actionsOf(card("gate")), ["gate_grill", "gate_small", "gate_park"]);
+});
+
+test("Slack markup reads as plain words in the pop-up", () => {
+  const names = new Map([["U1", "Rosie"]]);
+  assert.equal(plainSlack("<@U1|Rosie Femminile> hi &amp; <https://x.co/a|the link> <https://y.co>", names), "@Rosie hi & the link (https://x.co/a) https://y.co");
+  assert.equal(plainSlack("<@U9> see <#C1|app-requests> <!here>", names), "@someone see #app-requests @here");
 });
