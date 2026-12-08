@@ -50,7 +50,7 @@ import { firstSinceStepBack, mentionsBot, mentionsSomeoneElse, STEP_BACK_NOTE, s
 import { approvalMeta, cardMeta, decodeRef, encodeRef, isQuestion, newCard, reopensOnReply } from "./records";
 import { grillFromMessage, grillReply, grillRequest } from "./grill/handlers";
 import { report } from "./report";
-import { channel as requestsChannel, fileBase64, history, messageLink, slack, userEmail } from "./slack";
+import { channel as requestsChannel, fileBase64, history, messageLink, slack, userEmail, userIdByEmail } from "./slack";
 import { shortDate } from "./tracker";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
@@ -273,7 +273,7 @@ async function act(l: Loaded, a: Assessment, now: number, reading = ""): Promise
             : `I can't look inside ${app.name} myself yet, so I've passed your question to Jamie.`;
     const text = cantLook || a.how_to || (handed ? "That one's for Jamie, so I've passed it to him." : "The app already does this.");
     await postInThread(l.channel, l.thread, text, answerBlocks(c.requester, text));
-    if (handed) await dm(OWNER_EMAIL, `A request for you from ${await nameOf(c.requester)}: ${await link(l)}`);
+    // Handed to Jamie: it shows under "Needs Jamie" on the board and in his morning message, no DM (Jamie, 8 Dec 2026).
   }
   await save(l);
 }
@@ -390,6 +390,72 @@ async function settle(channel: string, ts: string, title: string, outcome: strin
   if (channel && ts) await slack("chat.update", { channel, ts, text: `${title}: ${outcome}`, blocks: doneBlocks(title, outcome) });
 }
 
+/** Closes a request whose build failed (the approver's "Close the request"). */
+async function dropFailed(l: Loaded, channel: string, ts: string): Promise<void> {
+  await closeIssue(appOf(l).repo, l.card.issue, "not_planned").catch((e) => report(e, "drop.close_issue"));
+  l.card.stage = "declined";
+  l.card.note = "the build didn't work and it was closed";
+  await save(l);
+  await settle(channel, ts, l.card.summary?.title ?? "Request", "Closed.");
+  await postInThread(l.channel, l.thread, `<@${l.card.requester}> I couldn't build this one, so it's been closed. Jamie can pick it up another way.`);
+}
+
+export type BoardResult = { ok: boolean; message: string; after?: () => Promise<void> };
+
+/**
+ * A decision made on the App requests board (Jamie, 8 Dec 2026): the same rules and the same code as the Slack buttons
+ * and forms, run as the signed-in person. Words that a Slack form would ask for come in `text`.
+ */
+export async function boardAction(refValue: string, action: string, text: string, email: string): Promise<BoardResult> {
+  const no = (message: string): BoardResult => ({ ok: false, message });
+  const ref = decodeRef(refValue);
+  if (!ref) return no("That request wasn't found.");
+  const l = await load(ref.channel, ref.thread);
+  if (!l) return no("That request wasn't found.");
+  const e = email.trim().toLowerCase();
+  if (e !== OWNER_EMAIL && e !== APPROVER_EMAIL) return no("Only Jamie and Sam can decide on the board.");
+  const u = await who(await userIdByEmail(e));
+  const c = l.card;
+  const moved = no("This request has moved on since the board loaded. Refresh to see where it is now.");
+  const isApproverHere = u.isOwner || (u.isApprover && c.approver === "sam");
+  const ok = (message: string, after: () => Promise<void>): BoardResult => ({ ok: true, message, after });
+  switch (action) {
+    case "build_it":
+    case "not_now":
+    case "decline": {
+      if (!u.isOwner) return no("Jamie decides on proposals.");
+      if (c.stage !== "proposal") return moved;
+      if (action === "decline") return text ? ok("Declined.", () => submitted("decline", ref, text, u.id)) : no("Say why in the box: the person who asked will see it.");
+      const missing = missingNeeds(c.needs);
+      if (action === "build_it" && missing.length) {
+        const list = missing.map((n) => `${n.what}${n.where ? ` (${n.where})` : ""}`).join("; ");
+        return text ? ok("Building it.", () => submitted("build_needs", ref, text, u.id)) : no(`Before I build this I need: ${list}. Type it in the box, then press Build it again.`);
+      }
+      return ok(action === "build_it" ? "Building it." : "Parked.", () => proposalDecision(l, action, u));
+    }
+    case "approve":
+      if (!isApproverHere) return no(c.approver === "jamie" ? "Jamie approves this one." : "Only Sam or Jamie can approve this.");
+      if (c.stage !== "approval") return moved;
+      return ok("Shipping it.", () => approve(l, u));
+    case "changes":
+    case "reject":
+      if (!isApproverHere) return no("Only the approver can do this.");
+      if (c.stage !== "approval") return moved;
+      if (!text) return no(action === "changes" ? "Say what should change in the box." : "Say why in the box: the person who asked will see it.");
+      return ok(action === "changes" ? "Rebuilding with your changes." : "Rejected.", () => submitted(action, ref, text, u.id));
+    case "retry":
+    case "drop":
+      if (!isApproverHere) return no("Only the approver can do this.");
+      if (c.stage !== "failed") return moved;
+      return action === "retry" ? ok("Trying again.", () => submitted("retry", ref, text, u.id)) : ok("Closed.", () => dropFailed(l, c.approvalChannel, c.approvalTs));
+    case "done_elsewhere":
+      if (!u.isOwner) return no("Only Jamie can mark this as done elsewhere.");
+      if (!DONE_ELSEWHERE_FROM.includes(c.stage)) return moved;
+      return ok("Marked done.", () => submitted("done_elsewhere", ref, text, u.id));
+  }
+  return no("Unknown action.");
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleInteraction(p: any): Promise<object | null> {
   if (p.type === "block_actions") {
@@ -457,7 +523,6 @@ export async function handleInteraction(p: any): Promise<object | null> {
         if (action.action_id === "q_jamie") {
           l.card.stage = "handed";
           await save(l);
-          await dm(OWNER_EMAIL, `A question for you from ${await nameOf(l.card.requester)}, after I looked into the app: ${await link(l)}`);
           await postInThread(l.channel, l.thread, "I've passed this to Jamie with what I found.");
           return null;
         }
@@ -536,12 +601,7 @@ export async function handleInteraction(p: any): Promise<object | null> {
           l.card.approvalTs = p.message.ts;
           await save(l);
         } else {
-          await closeIssue(appOf(l).repo, l.card.issue, "not_planned").catch((e) => report(e, "drop.close_issue"));
-          l.card.stage = "declined";
-          l.card.note = "the build didn't work and it was closed";
-          await save(l);
-          await settle(p.channel.id, p.message.ts, l.card.summary?.title ?? "Request", "Closed.");
-          await postInThread(l.channel, l.thread, `<@${l.card.requester}> I couldn't build this one, so it's been closed. Jamie can pick it up another way.`);
+          await dropFailed(l, p.channel.id, p.message.ts);
         }
         return null;
     }
@@ -579,10 +639,10 @@ async function sendProposal(l: Loaded, now = Date.now()): Promise<void> {
   l.card.reminded = false;
   const base = { app, requester: l.card.requester, summary: l.card.summary!, card: l.card, size: l.card.size || "M", link: await link(l), value: encodeRef(l) };
   const title = `Proposal: ${l.card.summary!.title}`;
-  const j = await dm(OWNER_EMAIL, title, proposalBlocks({ ...base, forSam: false }), approvalMeta(l));
+  // Jamie decides on the board, not in a DM (Jamie, 8 Dec 2026). Sam still gets his copy, with Add a comment.
   const s = await dm(APPROVER_EMAIL, title, proposalBlocks({ ...base, forSam: true }), approvalMeta(l));
-  l.card.approvalChannel = j.channel;
-  l.card.approvalTs = j.ts;
+  l.card.approvalChannel = "";
+  l.card.approvalTs = "";
   l.card.copyChannel = s.channel;
   l.card.copyTs = s.ts;
   await save(l);
@@ -648,7 +708,7 @@ async function proposalDecision(l: Loaded, action: string, u: Who): Promise<void
   const title = l.card.summary?.title ?? "Proposal";
   if (action === "build_it") {
     const running = buildsRunning(await allRequests(l.channel, Date.now()));
-    await settle(l.card.approvalChannel, l.card.approvalTs, title, "You said build it. I'll send you the finished change to approve.");
+    await settle(l.card.approvalChannel, l.card.approvalTs, title, "You said build it.");
     await settle(l.card.copyChannel, l.card.copyTs, title, "Jamie said build it.");
     await startBuild(l, "jamie", running, Date.now());
   } else if (action === "not_now") {
@@ -722,7 +782,8 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
     l.card.samComment = text;
     await save(l);
     const base = { app, requester: l.card.requester, summary: l.card.summary!, card: l.card, size: l.card.size || "M", link: await link(l), value: encodeRef(l) };
-    await slack("chat.update", { channel: l.card.approvalChannel, ts: l.card.approvalTs, text: `Proposal: ${title}`, blocks: proposalBlocks({ ...base, forSam: false }) });
+    if (l.card.approvalChannel && l.card.approvalTs)
+      await slack("chat.update", { channel: l.card.approvalChannel, ts: l.card.approvalTs, text: `Proposal: ${title}`, blocks: proposalBlocks({ ...base, forSam: false }) });
     await settle(l.card.copyChannel, l.card.copyTs, title, `Your comment went to Jamie: "${text}"`);
   }
 }
@@ -754,13 +815,24 @@ export async function handleBuildReport(r: BuildReport, now = Date.now()): Promi
   const approverName = l.card.approver === "jamie" ? "Jamie" : "Sam";
   if (r.outcome === "built" && r.pr && r.prUrl) {
     const built: Built = { changed: r.changed || "See the change.", checks: r.checks ?? "failed", preview: r.preview ?? "", prUrl: r.prUrl };
-    const d = await dm(
-      approverEmail,
-      `Ready to ship: ${title}`,
-      approvalBlocks({ app: appOf(l), requester: l.card.requester, summary: l.card.summary!, built, link: await link(l), noDecision: l.card.noDecision, value: encodeRef(l), related: relatedText(l.card.relatedKind, l.card.relatedWhy, l.card.relatedUrl) }),
-      approvalMeta(l),
-    );
-    Object.assign(l.card, { stage: "approval", pr: r.pr, prUrl: r.prUrl, preview: r.preview ?? "", approvalChannel: d.channel, approvalTs: d.ts, pendingSince: now, reminded: false });
+    Object.assign(l.card, { stage: "approval", pr: r.pr, prUrl: r.prUrl, preview: r.preview ?? "", approvalChannel: "", approvalTs: "", pendingSince: now, reminded: false });
+    // Jamie said Build it on a team app and the checks passed: it goes live with no second tap (Jamie, 8 Dec 2026).
+    // Customer-facing apps (build_jamie / proposal) still wait for his Ship it on the board.
+    if (l.card.approver === "jamie" && appOf(l).mode === "build" && built.checks === "passed") {
+      await save(l);
+      await approve(l, { id: await userIdByEmail(OWNER_EMAIL), email: OWNER_EMAIL, isOwner: true, isApprover: false });
+      return;
+    }
+    if (l.card.approver !== "jamie") {
+      const d = await dm(
+        approverEmail,
+        `Ready to ship: ${title}`,
+        approvalBlocks({ app: appOf(l), requester: l.card.requester, summary: l.card.summary!, built, link: await link(l), noDecision: l.card.noDecision, value: encodeRef(l), related: relatedText(l.card.relatedKind, l.card.relatedWhy, l.card.relatedUrl) }),
+        approvalMeta(l),
+      );
+      l.card.approvalChannel = d.channel;
+      l.card.approvalTs = d.ts;
+    }
     await save(l); // the status line now says "Waiting for <approver>", with the preview: no message (Jamie, 24 Nov 2026)
   } else if (r.outcome === "bigger" && l.card.tier === "small") {
     // Only for a small fix: a build Jamie already said yes to never goes back to him as a proposal (it looped, 19 Nov 2026).
@@ -774,12 +846,17 @@ export async function handleBuildReport(r: BuildReport, now = Date.now()): Promi
   } else {
     l.card.stage = "failed";
     l.card.note = (r.reason || "the build didn't finish").slice(0, 300);
-    const d = await dm(approverEmail, `Couldn't build: ${title}`, failedBlocks({ title, reason: l.card.note, link: await link(l), runUrl: r.runUrl, value: encodeRef(l) }));
-    // Try again opens a form; its answer settles this DM.
-    l.card.approvalChannel = d.channel;
-    l.card.approvalTs = d.ts;
+    // Jamie's failed builds show on the board and in his morning message (Jamie, 8 Dec 2026); Sam's still come by DM.
+    if (approverEmail !== OWNER_EMAIL) {
+      const d = await dm(approverEmail, `Couldn't build: ${title}`, failedBlocks({ title, reason: l.card.note, link: await link(l), runUrl: r.runUrl, value: encodeRef(l) }));
+      // Try again opens a form; its answer settles this DM.
+      l.card.approvalChannel = d.channel;
+      l.card.approvalTs = d.ts;
+    } else {
+      l.card.approvalChannel = "";
+      l.card.approvalTs = "";
+    }
     await save(l);
-    if (approverEmail !== OWNER_EMAIL) await dm(OWNER_EMAIL, `FYI: a build failed: ${title}. ${await link(l)}`);
     await postInThread(l.channel, l.thread, `<@${l.card.requester}> I couldn't build this one first time. ${approverName} has been told and can ask me to try again.`);
   }
 }
@@ -814,13 +891,13 @@ export async function handleQuestionReport(r: QuestionReport): Promise<void> {
     await save(l);
     const answer = r.answer.trim().slice(0, 2800);
     await postInThread(l.channel, l.thread, answer, verdictBlocks({ requester: l.card.requester, verdict, answer, checked: (r.checked ?? "").trim().slice(0, 400), value: encodeRef(l) }));
-    // Something broken goes to Jamie too, whatever the requester taps (rule 1: nothing fails silently).
-    if (verdict === "broken") await dm(OWNER_EMAIL, `FYI: ${await nameOf(l.card.requester)} asked about ${appOf(l).name} and I found something that looks broken. ${await link(l)}`);
+    // Something broken reaches Jamie in his morning message and on the board (Jamie, 8 Dec 2026: no FYI DMs).
     return;
   }
   l.card.stage = "handed";
   l.card.note = (r.reason || "the look into the app didn't finish").slice(0, 300);
   await save(l);
-  await dm(OWNER_EMAIL, `I couldn't finish looking into a question about ${appOf(l).name}: ${l.card.note}. ${r.runUrl} ${await link(l)}`);
+  // Handed to Jamie: on the board under "Needs Jamie" (Jamie, 8 Dec 2026). The run's link is kept in the logs.
+  console.log(`Question look didn't finish for ${appOf(l).name}: ${l.card.note} ${r.runUrl}`);
   await postInThread(l.channel, l.thread, `<@${l.card.requester}> I couldn't get to the bottom of this one, so I've passed it to Jamie.`);
 }

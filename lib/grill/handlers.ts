@@ -331,7 +331,7 @@ async function deliver(g: G): Promise<void> {
     const date = londonDate(Date.now());
     const spec = await writeSpec({ ...(await inputs()), who: interviewee(g.grill.name), turns: conversation(g.grill.idea, g.grill.name, msgs), date, link });
     const saved = await saveSpec(date, g.grill.name, spec.title, spec.markdown);
-    await sendToJamie(g.grill.name, spec, saved, link);
+    // No DM to Jamie: the spec is on the App requests board and in his morning message (Jamie, 8 Dec 2026).
     // A team member's grill: Sam sent it for the full grill, so he gets the link too, and the request's card says where it went.
     if (g.grill.name !== "Sam") await dm(APPROVER_EMAIL, `📄 ${g.grill.name}'s spec went to Jamie: *${spec.title}*. <${saved.url}|Spec> · <${link}|Slack thread>`);
     const l = await load(g.channel, g.thread);
@@ -373,23 +373,6 @@ async function saveSpec(date: string, name: string, title: string, markdown: str
     return { path, url: json.content.html_url };
   }
   throw new Error(`Couldn't find a free name for ${base}.md`);
-}
-
-async function sendToJamie(name: string, spec: { title: string; apps: string; started_as: string; ended_as: string; markdown: string }, saved: { path: string; url: string }, link: string): Promise<void> {
-  const head = [
-    `📄 *${name}'s spec is ready: ${spec.title}*`,
-    `*Started as:* ${spec.started_as}`,
-    `*Ended as:* ${spec.ended_as}`,
-    `*App:* ${spec.apps} · <${link}|Slack thread> · <${saved.url}|Saved in GitHub>`,
-    "Not in the build queue. Claude reviews new specs every weekday at 08:47 (SA time) and reports go / change this / don't build in the FOMO Apps project. Nothing gets built until you say so.",
-  ].join("\n");
-  const { channel } = await dm(OWNER_EMAIL, head, [{ type: "section", text: { type: "mrkdwn", text: clip(head, 2900) } }]);
-  const bytes = Buffer.from(spec.markdown, "utf8");
-  const filename = saved.path.split("/").pop()!;
-  const up = await slack<{ upload_url: string; file_id: string }>("files.getUploadURLExternal", { filename, length: String(bytes.length) });
-  const put = await fetch(up.upload_url, { method: "POST", body: bytes });
-  if (!put.ok) throw new Error(`Slack file upload failed: HTTP ${put.status}`);
-  await slack("files.completeUploadExternal", { files: [{ id: up.file_id, title: filename }], channel_id: channel });
 }
 
 // ---------- Buttons ----------

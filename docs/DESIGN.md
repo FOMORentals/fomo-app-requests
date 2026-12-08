@@ -48,13 +48,15 @@ only with Jamie's OK, in the same pull request as the change.
 ## Approvals
 - Sam approves small fixes, including his own, except on the "built, Jamie checks" apps, where Jamie does.
   Jamie approves bigger ones and contradictions.
-- When Jamie taps "Build it" on a proposal, the finished change comes back to Jamie, not Sam.
+- When Jamie taps "Build it" on a proposal, the finished change comes back to Jamie, not Sam. On a team app
+  ("build" apps: Team Dashboard, Inventory, Overtime, What's new) with passing checks it goes live with no second tap
+  (Jamie, 8 Dec 2026: "can it go from build it to launch?"); customer-facing apps still wait for his Ship it.
 - "Build it" is Jamie's go-ahead for the reasons the proposal named (for example extra Rentman calls); the builder
   doesn't stop for those. If it stops for something else, Jamie gets a "Couldn't build" message once, never the same
   proposal again (19 Nov 2026, after Will's Kit Prep initials request came to Jamie three times).
 - Sam sees proposals and can comment; Jamie decides.
-- **Nothing ships without a tap.** If nobody taps, Sam and Jamie each get one reminder at 9:00 London the
-  next working morning.
+- **Nothing ships without a tap** (Build it counts, above). If Sam doesn't tap, he gets one reminder at 9:00 London
+  the next working morning; Jamie's waiting items are in his morning message instead (below).
 - What's new announces as usual; Jamie still gets the note by DM first with the 1-hour hold.
 
 ## Builds and cost
@@ -317,3 +319,18 @@ after Jamie wrote "I'm checking this one now", Rosie's reply to him made the bot
   mentioned or posts again. Mentioning the bot as well (@Rosie @App requests) still asks the bot.
 - The tick (nudges, timeouts, Done detection) is unchanged. Chosen over "only answer @mentions" (more work for the team
   on every request) and a "Leave it to me" button (one more tap; joining in already says it).
+
+## The App requests board (Jamie, 8 Dec 2026)
+Jamie found the Slack side too much: about 77 messages to him in two weeks across six places, and a 300-word
+proposal. Decided the same day ("Agree", then "build it"):
+- **Jamie and Sam see and decide on a board**, the "App requests" tab on the Team Dashboard (Jamie and Sam only):
+  one column per stage (With the team, Needs Jamie, Needs Sam, Building, Done in the last 14 days), each card a
+  title, a one-line problem and a one-line change; the full summary, thread and change behind a click. Its buttons
+  run the same code and rules as the Slack ones (`boardAction` in `lib/handlers.ts`, through `/api/board/action`).
+  Data: `/api/board` (`lib/board.ts`, `lib/board-data.ts`), server to server with `BOARD_API_KEY`.
+- **No more one-by-one DMs to Jamie**: no proposal DM, no "Ready to ship", no "Couldn't build", no "FYI looks broken",
+  "A request/question for you", no spec DM, no 9:00 reminder. Instead **one morning message** at 08:00 Cape Town
+  (06:00 London) on working days: what needs him, what went live, what was found broken, new specs, link to the
+  board. Sent only when there's something. Alerts that something itself broke (build timed out, deploy failed or
+  slow) still DM him (rule 1).
+- Sam's DMs are unchanged for now (handover to Sam comes later). The requester's thread is unchanged.

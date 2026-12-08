@@ -1,7 +1,7 @@
 /**
  * The 15-minute cron (vercel.json, at :07, :22, :37, :52; What's new and Overtime run at :00).
  * 1. Requesters who went quiet: one nudge after 1 working day, closed after 3.
- * 2. Approvals and proposals nobody has tapped: one reminder to Sam and Jamie at 9:00 London the next working morning.
+ * 2. Approvals nobody has tapped: one reminder to Sam at 9:00 London the next working morning (Jamie's are in 9).
  * 3. Queued builds start when a slot frees up.
  * 4. Builds that never reported back are marked failed (rule 1). So are looks into the code (questions) after 45 minutes.
  * 5. Merged changes: checks the live deploy actually happened before saying "Live" (rule 5).
@@ -11,25 +11,29 @@
  *    only when there's time left in the budget.
  * 8. Redraws the Request tracker tab from the requests it has just read (no extra thread reads). This catches up
  *    after a redraw that failed when a request moved on, and moves finished requests off after 14 days.
+ * 9. Jamie's morning message at 06:00 London (08:00 his time) on working days: what needs him, what went live, what was
+ *    found broken, new specs, and a link to the board (lib/board.ts, Jamie 8 Dec 2026). Sent only when there's something.
  * Runs at most 60 s (maxDuration) against a 15-minute interval, so two runs can't overlap and no lock is needed.
  * It stops itself at 50 s and logs INCOMPLETE (rule 2). One failure doesn't stop the rest; failures are counted (rule 1).
  */
 import { allRequests, appOf, buildsRunning, dm, link, postInThread, save, startBuild, tellRequester, type Loaded } from "./actions";
 import { DONE_ELSEWHERE_FROM } from "./blocks";
 import { checkDoneElsewhere } from "./elsewhere";
-import { APPROVER_EMAIL, OWNER_EMAIL } from "./config";
+import { APPROVER_EMAIL, BOARD_URL, OWNER_EMAIL } from "./config";
+import { digestText } from "./board";
+import { boardItems, recentSpecs } from "./board-data";
 import { productionDeploy } from "./github";
 import { refreshTracker } from "./tracker";
 import { report } from "./report";
 import { channel } from "./slack";
-import { addWorkingDays, isMorningSlot, londonDate } from "./time";
+import { addWorkingDays, isDigestSlot, isMorningSlot, londonDate } from "./time";
 
 const BUILD_TIMEOUT = 2 * 60 * 60_000;
 const LOOK_TIMEOUT = 45 * 60_000;
 const DEPLOY_WARN = 45 * 60_000;
 const BUDGET = 50_000;
 
-export type TickResult = { nudged: number; closed: number; reminded: number; started: number; live: number; doneElsewhere: number; failures: number; incomplete: boolean };
+export type TickResult = { nudged: number; closed: number; reminded: number; started: number; live: number; doneElsewhere: number; failures: number; incomplete: boolean; digest: boolean };
 
 /** A card waiting on Jamie that was drawn without the "Done elsewhere" button. Pure, tested. */
 export function needsDoneButton(l: Loaded): boolean {
@@ -55,7 +59,7 @@ export function due(l: Loaded, now: number): "nudge" | "close" | "remind" | "sta
 }
 
 export async function runTick(now = Date.now()): Promise<TickResult> {
-  const r: TickResult = { nudged: 0, closed: 0, reminded: 0, started: 0, live: 0, doneElsewhere: 0, failures: 0, incomplete: false };
+  const r: TickResult = { nudged: 0, closed: 0, reminded: 0, started: 0, live: 0, doneElsewhere: 0, failures: 0, incomplete: false, digest: false };
   const all = await allRequests(channel(), now);
   let running = buildsRunning(all);
   for (const l of all) {
@@ -83,11 +87,8 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
         await postInThread(l.channel, l.thread, `<@${c.requester}> I've closed this for now. Reply here any time to pick it up again.`);
         r.closed++;
       } else if (what === "remind") {
-        const title = c.summary?.title ?? "a request";
-        const what2 = c.stage === "proposal" ? `Jamie's decision on the proposal "${title}"` : `${c.approver === "jamie" ? "Jamie's" : "Sam's"} approval of "${title}"`;
-        const text = `Reminder: still waiting for ${what2}. ${await link(l)}`;
-        await dm(APPROVER_EMAIL, text);
-        await dm(OWNER_EMAIL, text);
+        // Jamie's waiting items are in his morning message and on the board (Jamie, 8 Dec 2026): only Sam gets a reminder.
+        if (c.stage === "approval" && c.approver === "sam") await dm(APPROVER_EMAIL, `Reminder: still waiting for your approval of "${c.summary?.title ?? "a request"}". ${await link(l)}`);
         c.reminded = true;
         await save(l);
         r.reminded++;
@@ -108,7 +109,7 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
         c.note = "Looking into the app didn't report back within 45 minutes.";
         await save(l);
         await postInThread(l.channel, l.thread, `<@${c.requester}> I couldn't get to the bottom of this one in time, so I've passed it to Jamie.`);
-        await dm(OWNER_EMAIL, `A question didn't get an answer: the "App question" run for ${appOf(l).name} #${c.lookIssue} didn't report back within 45 minutes. ${await link(l)}`);
+        // Handed to Jamie: on the board and in his morning message (Jamie, 8 Dec 2026).
         r.failures++;
         report(new Error(`Question look for ${l.card.app} #${c.lookIssue} didn't report back`), "tick.look_timeout");
       } else if (what === "check_deploy") {
@@ -154,5 +155,17 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
     report(err, "tick.done_elsewhere", { thread: l.thread, app: l.card.app });
   });
   if (!(await refreshTracker(all, now))) r.failures++;
+  // Jamie's morning message (Jamie, 8 Dec 2026): 08:00 his time on working days, instead of a DM per item.
+  if (isDigestSlot(now)) {
+    try {
+      const since = now - (new Date(now).getUTCDay() === 1 ? 3 : 1) * 24 * 60 * 60_000; // Monday covers the weekend
+      const text = digestText(await boardItems(now, all), await recentSpecs(now), since, BOARD_URL);
+      if (text) await dm(OWNER_EMAIL, text);
+      r.digest = !!text;
+    } catch (err) {
+      r.failures++;
+      report(err, "tick.digest");
+    }
+  }
   return r;
 }

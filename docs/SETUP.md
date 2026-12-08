@@ -30,7 +30,9 @@ About 30 minutes. Nothing goes live until step 7.
    request URL shows "Verified".
 8. **What's new.** Give its GitHub token read access to fomo-app-requests, so changes to this app are announced.
 9. **Inventory previews.** In Vercel, project fomo-inventory-dashboard → Settings → Environment Variables: add `GOOGLE_WORKSPACE_DOMAIN` = `fomorentals.co.uk` for **Preview** (it is set for Production only, so every preview build fails and Sam would get no preview link).
-10. **Merge** the "App requests: build robot and design notes" pull requests in the four app repos.
+10. **The board** (8 Dec 2026): `BOARD_API_KEY` (any long random string) on this project and on fomo-bookings-board-v2,
+    which also needs `APP_REQUESTS_URL` = this app's address.
+11. **Merge** the "App requests: build robot and design notes" pull requests in the four app repos.
 
 Try it: post a small request in `#app-requests` yourself.
 
