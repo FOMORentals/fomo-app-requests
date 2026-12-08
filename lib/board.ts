@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60_000;
 
 export type Column = "team" | "jamie" | "sam" | "building" | "done";
 
-export type BoardAction = "build_it" | "not_now" | "decline" | "approve" | "changes" | "reject" | "retry" | "drop" | "done_elsewhere";
+export type BoardAction = "build_it" | "not_now" | "decline" | "approve" | "changes" | "reject" | "retry" | "drop" | "done_elsewhere" | "gate_grill" | "gate_small" | "gate_park";
 
 /** Actions that need a few words from the person (the Slack buttons open a form for these). */
 export const NEEDS_TEXT: BoardAction[] = ["decline", "changes", "reject"];
@@ -53,7 +53,12 @@ export function oneLine(text: string, max = 140): string {
 }
 
 /** Which column a request sits in. Pure. */
-export function columnOf(c: Card): Column {
+export function columnOf(c: Card, samStandsIn = false): Column {
+  const col = baseColumn(c);
+  return samStandsIn && col === "jamie" ? "sam" : col; // Sam covers while Jamie is away (Jamie, 8 Dec 2026)
+}
+
+function baseColumn(c: Card): Column {
   const g = groupOf(c);
   if (g === "requester") return "team";
   if (g === "bot") return "building";
@@ -65,6 +70,7 @@ export function columnOf(c: Card): Column {
 /** The buttons the board shows for a request. Who may press them is checked again when they are pressed. Pure. */
 export function actionsOf(c: Card): BoardAction[] {
   const a: BoardAction[] = [];
+  if (c.stage === "gate") a.push("gate_grill", "gate_small", "gate_park");
   if (c.stage === "proposal") a.push("build_it", "not_now", "decline");
   if (c.stage === "approval") a.push("approve", "changes", "reject");
   if (c.stage === "failed") a.push("retry", "drop");
@@ -73,14 +79,14 @@ export function actionsOf(c: Card): BoardAction[] {
 }
 
 /** One board card. Pure, tested. */
-export function boardItem(o: { ref: string; card: Card; firstText: string; who: string; askedAt: number; lastAt: number; threadUrl: string }): BoardItem {
+export function boardItem(o: { ref: string; card: Card; firstText: string; who: string; askedAt: number; lastAt: number; threadUrl: string; samStandsIn?: boolean }): BoardItem {
   const c = o.card;
   const s = c.summary;
   const question = isQuestion(c) && !s;
   const missing = (c.needs ?? []).filter((n) => !n.value?.trim()).map((n) => n.what);
   return {
     ref: o.ref,
-    column: columnOf(c),
+    column: columnOf(c, o.samStandsIn),
     stage: c.stage,
     status: statusOf(c).replace(/^:[a-z_]+:\s*/, ""),
     title: titleOf(c, o.firstText),
@@ -126,9 +132,9 @@ export function specsFrom(files: { name: string; html_url: string }[], sinceDate
  * Jamie's morning message (08:00 his time, working days), instead of a DM per proposal, finished build, finding and
  * spec. One line per heading, a link to the board. Empty when there's nothing to say. Pure, tested.
  */
-export function digestText(items: BoardItem[], specs: Spec[], since: number, boardUrl: string): string {
+export function digestText(items: BoardItem[], specs: Spec[], since: number, boardUrl: string, forColumn: Column = "jamie"): string {
   const list = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(" · ")} and ${xs.length - 4} more` : xs.join(" · "));
-  const mine = items.filter((i) => i.column === "jamie");
+  const mine = items.filter((i) => i.column === forColumn);
   const live = items.filter((i) => i.stage === "live" && i.lastAt >= since);
   const broken = items.filter((i) => i.found === "broken" && i.lastAt >= since);
   const newSpecs = specs.filter((s) => Date.parse(s.date) >= since - DAY);

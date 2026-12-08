@@ -7,8 +7,8 @@
  * Slack is the database, as for requests: the grill's state is metadata on the bot's first message in the thread.
  * External calls: Slack, GitHub (reads, and one file written to specs/ per spec), Anthropic. No new scheduled job.
  */
-import { APPROVER_EMAIL, APPS, GRILLERS, OWNER, OWNER_EMAIL, personByEmail } from "../config";
-import { botId, dm, load, save } from "../actions";
+import { APPS, GRILLERS, OWNER, OWNER_EMAIL, personByEmail } from "../config";
+import { botId, load, save } from "../actions";
 import { fileNow, gh } from "../github";
 import { report } from "../report";
 import { channel as requestsChannel, fileBase64, messageLink, replies, slack, userEmail, type Meta, type SlackMessage } from "../slack";
@@ -333,7 +333,7 @@ async function deliver(g: G): Promise<void> {
     const saved = await saveSpec(date, g.grill.name, spec.title, spec.markdown);
     // No DM to Jamie: the spec is on the App requests board and in his morning message (Jamie, 8 Dec 2026).
     // A team member's grill: Sam sent it for the full grill, so he gets the link too, and the request's card says where it went.
-    if (g.grill.name !== "Sam") await dm(APPROVER_EMAIL, `📄 ${g.grill.name}'s spec went to Jamie: *${spec.title}*. <${saved.url}|Spec> · <${link}|Slack thread>`);
+    // Specs are on the board's Specs tab and in the morning message, not a DM (Jamie, 8 Dec 2026).
     const l = await load(g.channel, g.thread);
     if (l && l.card.stage === "grill") {
       l.card.stage = "handed";

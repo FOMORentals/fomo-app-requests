@@ -4,15 +4,12 @@ import {
   DONE_ELSEWHERE_FROM,
   answerBlocks,
   cardBlocks,
-  approvalBlocks,
   doneBlocks,
-  failedBlocks,
   gateBlocks,
   lookingBlocks,
   proposalBlocks,
   questionBlocks,
   readingText,
-  relatedText,
   reframeBlocks,
   stepUpBlocks,
   summaryBlocks,
@@ -22,7 +19,7 @@ import {
   type Built,
   type Verdict,
 } from "./blocks";
-import { APPROVER_EMAIL, MAX_CATCH_UPS, MAX_LOOKS, NOTES_FILES, OWNER_EMAIL, PRINCIPLES_FILE, QUESTIONS_REPO, appByKey, canLookInto, personByEmail } from "./config";
+import { APPROVER_EMAIL, MAX_CATCH_UPS, MAX_LOOKS, NOTES_FILES, OWNER_EMAIL, PRINCIPLES_FILE, decidesAsJamie, deciderEmail, QUESTIONS_REPO, appByKey, canLookInto, personByEmail } from "./config";
 import { assess, type Image } from "./claude";
 import { closeIssue, closePr, fileNow, mergePr, openQuestionIssue, overlapSinceBuilt, rebuild } from "./github";
 import { questionIssueBody, questionIssueTitle } from "./issue";
@@ -47,7 +44,7 @@ import {
 } from "./actions";
 import { enforce, hasAppCard, missingNeeds, notesBlock, othersBlock, principlesBlock, transcript, turnPrompt, type Assessment, type Depth, type Other } from "./prompt";
 import { firstSinceStepBack, mentionsBot, mentionsSomeoneElse, STEP_BACK_NOTE, steppedBack } from "./aside";
-import { approvalMeta, cardMeta, decodeRef, encodeRef, isQuestion, newCard, reopensOnReply } from "./records";
+import { cardMeta, decodeRef, encodeRef, isQuestion, newCard, reopensOnReply } from "./records";
 import { grillFromMessage, grillReply, grillRequest } from "./grill/handlers";
 import { report } from "./report";
 import { channel as requestsChannel, fileBase64, history, messageLink, slack, userEmail, userIdByEmail } from "./slack";
@@ -292,7 +289,7 @@ async function startLook(l: Loaded, app: NonNullable<ReturnType<typeof appByKey>
   // own "App question" workflow (code only) rather than fail the question, and tell Jamie (rule 1).
   const issue = await openQuestionIssue(QUESTIONS_REPO, title, body).catch(async (err) => {
     report(err, "question.open_questions_repo", { app: app.key });
-    await dm(OWNER_EMAIL, `Couldn't open a question in ${QUESTIONS_REPO} (${String(err).slice(0, 200)}), so it was looked into with code only. Check the App requests GitHub token covers ${QUESTIONS_REPO}.`).catch(() => {});
+    await dm(deciderEmail(), `Couldn't open a question in ${QUESTIONS_REPO} (${String(err).slice(0, 200)}), so it was looked into with code only. Check the App requests GitHub token covers ${QUESTIONS_REPO}.`).catch(() => {});
     return openQuestionIssue(app.repo, title, body);
   });
   c.stage = "looking";
@@ -326,11 +323,31 @@ async function toGate(l: Loaded, now = Date.now()): Promise<void> {
         ...gate,
       ]);
   c.gateTs = posted;
-  const d = await dm(APPROVER_EMAIL, `${name} has a bigger idea. Full grill?`, gate);
-  c.gateDmChannel = d.channel;
-  c.gateDmTs = d.ts;
+  // Sam decides on the board, not in a DM (Jamie, 8 Dec 2026: Slack is for the team, decisions on the board).
+  c.gateDmChannel = "";
+  c.gateDmTs = "";
   c.pendingSince = now;
   await save(l);
+}
+
+/** Sam's Grill it / Keep it small / Park, from Slack or the board. Returns the slow part to run after answering. */
+async function gateDecision(l: Loaded, kind: string, u: Who): Promise<(() => Promise<void>) | null> {
+  const name = await nameOf(u.id);
+  if (kind === "gate_grill") {
+    await settleGate(l, `🔥 ${name} chose the full grill.`);
+    return () => fullGrill(l);
+  }
+  if (kind === "gate_small") {
+    await settleGate(l, `${name} chose to keep it small.`);
+    return () => keepSmall(l, `${name} wants to keep this small${l.card.keepSmall ? ` (${l.card.keepSmall})` : ""}: a few questions, then the usual route.`);
+  }
+  l.card.stage = "parked";
+  l.card.gate = "parked";
+  l.card.note = `Parked by ${name}`;
+  await save(l);
+  await settleGate(l, `⏸ Parked by ${name}.`);
+  await postInThread(l.channel, l.thread, `<@${l.card.requester}> ${name} has parked this for now, so nothing will be built from it yet. Talk to ${name} if you'd like to go through it.`);
+  return null;
 }
 
 /** Replaces Sam's buttons (thread and DM) and the requester's "Keep it small" with what was decided. */
@@ -378,7 +395,7 @@ type Who = { id: string; email: string; isOwner: boolean; isApprover: boolean };
 
 async function who(userId: string): Promise<Who> {
   const email = await userEmail(userId);
-  return { id: userId, email, isOwner: email === OWNER_EMAIL, isApprover: email === APPROVER_EMAIL };
+  return { id: userId, email, isOwner: decidesAsJamie(email), isApprover: email === APPROVER_EMAIL };
 }
 
 async function ephemeral(channel: string, user: string, text: string): Promise<void> {
@@ -448,6 +465,17 @@ export async function boardAction(refValue: string, action: string, text: string
       if (!isApproverHere) return no("Only the approver can do this.");
       if (c.stage !== "failed") return moved;
       return action === "retry" ? ok("Trying again.", () => submitted("retry", ref, text, u.id)) : ok("Closed.", () => dropFailed(l, c.approvalChannel, c.approvalTs));
+    case "gate_grill":
+    case "gate_small":
+    case "gate_park": {
+      if (!u.isApprover && !u.isOwner) return no("Sam decides whether this gets the full grill.");
+      if (c.stage !== "gate") return moved;
+      const label = action === "gate_grill" ? "Grilling it." : action === "gate_small" ? "Keeping it small." : "Parked.";
+      return ok(label, async () => {
+        const next = await gateDecision(l, action, u);
+        if (next) await next();
+      });
+    }
     case "done_elsewhere":
       if (!u.isOwner) return no("Only Jamie can mark this as done elsewhere.");
       if (!DONE_ELSEWHERE_FROM.includes(c.stage)) return moved;
@@ -552,22 +580,8 @@ export async function handleInteraction(p: any): Promise<object | null> {
       case "gate_park": {
         if (!u.isApprover && !u.isOwner) { await deny("Sam decides whether this gets the full grill."); return null; }
         if (l.card.stage !== "gate") return null;
-        const name = await nameOf(u.id);
-        if (action.action_id === "gate_grill") {
-          await settleGate(l, `🔥 ${name} chose the full grill.`);
-          return { after: () => fullGrill(l) };
-        }
-        if (action.action_id === "gate_small") {
-          await settleGate(l, `${name} chose to keep it small.`);
-          return { after: () => keepSmall(l, `${name} wants to keep this small${l.card.keepSmall ? ` (${l.card.keepSmall})` : ""}: a few questions, then the usual route.`) };
-        }
-        l.card.stage = "parked";
-        l.card.gate = "parked";
-        l.card.note = `Parked by ${name}`;
-        await save(l);
-        await settleGate(l, `⏸ Parked by ${name}.`);
-        await postInThread(l.channel, l.thread, `<@${l.card.requester}> ${name} has parked this for now, so nothing will be built from it yet. Talk to ${name} if you'd like to go through it.`);
-        return null;
+        const next = await gateDecision(l, action.action_id, u);
+        return next ? { after: next } : null;
       }
       case "keep_small":
         if (u.id !== l.card.requester && !u.isOwner && !u.isApprover) { await deny("Only the person who asked can choose this."); return null; }
@@ -631,20 +645,17 @@ async function confirmed(l: Loaded): Promise<void> {
   await postInThread(l.channel, l.thread, "Thanks. This is with Jamie as a proposal. Nothing is built until he says so.");
 }
 
-/** Bigger: a proposal for Jamie, with a copy for Sam. */
+/** Bigger: a proposal for Jamie, on the board. */
 async function sendProposal(l: Loaded, now = Date.now()): Promise<void> {
-  const app = appOf(l);
+  appOf(l); // throws when the request has no app (rule 1)
   l.card.stage = "proposal";
   l.card.pendingSince = now;
   l.card.reminded = false;
-  const base = { app, requester: l.card.requester, summary: l.card.summary!, card: l.card, size: l.card.size || "M", link: await link(l), value: encodeRef(l) };
-  const title = `Proposal: ${l.card.summary!.title}`;
-  // Jamie decides on the board, not in a DM (Jamie, 8 Dec 2026). Sam still gets his copy, with Add a comment.
-  const s = await dm(APPROVER_EMAIL, title, proposalBlocks({ ...base, forSam: true }), approvalMeta(l));
+  // Jamie and Sam decide on the board, not in DMs (Jamie, 8 Dec 2026).
   l.card.approvalChannel = "";
   l.card.approvalTs = "";
-  l.card.copyChannel = s.channel;
-  l.card.copyTs = s.ts;
+  l.card.copyChannel = "";
+  l.card.copyTs = "";
   await save(l);
 }
 
@@ -730,7 +741,7 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
   // Looked up only where a repo is needed: a grilled idea has no app, and Done elsewhere must still work on it (8 Dec 2026).
   const app = () => appOf(l);
   if (callbackId === "done_elsewhere" && DONE_ELSEWHERE_FROM.includes(l.card.stage)) {
-    if ((await userEmail(userId)) !== OWNER_EMAIL) return;
+    if (!decidesAsJamie(await userEmail(userId))) return;
     const wasQuestion = isQuestion(l.card);
     if (l.card.stage === "failed" && l.card.issue) await closeIssue(app().repo, l.card.issue, "completed").catch((e) => report(e, "done_elsewhere.close_issue"));
     l.card.stage = wasQuestion ? "answered" : "live";
@@ -752,7 +763,7 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
     await settle(l.card.approvalChannel, l.card.approvalTs, title, text ? `Trying again with: "${text}"` : "Trying again.");
     await postInThread(l.channel, l.thread, text ? `Trying the build again. ${name} added: "${text}"` : "Trying the build again.");
   } else if (callbackId === "build_needs" && l.card.stage === "proposal") {
-    if ((await userEmail(userId)) !== OWNER_EMAIL) return;
+    if (!decidesAsJamie(await userEmail(userId))) return;
     const missing = missingNeeds(l.card.needs);
     for (const n of missing) n.value = missing.length === 1 ? text : `${name}: ${text}`;
     await postInThread(l.channel, l.thread, `${name} supplied what was needed: "${text}"`);
@@ -811,8 +822,6 @@ export async function handleBuildReport(r: BuildReport, now = Date.now()): Promi
   if (!l) throw new Error(`Build report for ${r.repo}#${r.issue}: request not found`);
   if (l.card.issue !== r.issue || appOf(l).repo.toLowerCase() !== r.repo.toLowerCase()) throw new Error(`Build report for ${r.repo}#${r.issue} doesn't match the request`);
   if (l.card.stage !== "building") return; // e.g. a late report after it was closed
-  const title = l.card.summary?.title ?? "Request";
-  const approverEmail = l.card.approver === "jamie" ? OWNER_EMAIL : APPROVER_EMAIL;
   const approverName = l.card.approver === "jamie" ? "Jamie" : "Sam";
   if (r.outcome === "built" && r.pr && r.prUrl) {
     const built: Built = { changed: r.changed || "See the change.", checks: r.checks ?? "failed", preview: r.preview ?? "", prUrl: r.prUrl };
@@ -824,16 +833,7 @@ export async function handleBuildReport(r: BuildReport, now = Date.now()): Promi
       await approve(l, { id: await userIdByEmail(OWNER_EMAIL), email: OWNER_EMAIL, isOwner: true, isApprover: false });
       return;
     }
-    if (l.card.approver !== "jamie") {
-      const d = await dm(
-        approverEmail,
-        `Ready to ship: ${title}`,
-        approvalBlocks({ app: appOf(l), requester: l.card.requester, summary: l.card.summary!, built, link: await link(l), noDecision: l.card.noDecision, value: encodeRef(l), related: relatedText(l.card.relatedKind, l.card.relatedWhy, l.card.relatedUrl) }),
-        approvalMeta(l),
-      );
-      l.card.approvalChannel = d.channel;
-      l.card.approvalTs = d.ts;
-    }
+    // Jamie and Sam ship from the board, not a DM (Jamie, 8 Dec 2026).
     await save(l); // the status line now says "Waiting for <approver>", with the preview: no message (Jamie, 24 Nov 2026)
   } else if (r.outcome === "bigger" && l.card.tier === "small") {
     // Only for a small fix: a build Jamie already said yes to never goes back to him as a proposal (it looped, 19 Nov 2026).
@@ -847,16 +847,9 @@ export async function handleBuildReport(r: BuildReport, now = Date.now()): Promi
   } else {
     l.card.stage = "failed";
     l.card.note = (r.reason || "the build didn't finish").slice(0, 300);
-    // Jamie's failed builds show on the board and in his morning message (Jamie, 8 Dec 2026); Sam's still come by DM.
-    if (approverEmail !== OWNER_EMAIL) {
-      const d = await dm(approverEmail, `Couldn't build: ${title}`, failedBlocks({ title, reason: l.card.note, link: await link(l), runUrl: r.runUrl, value: encodeRef(l) }));
-      // Try again opens a form; its answer settles this DM.
-      l.card.approvalChannel = d.channel;
-      l.card.approvalTs = d.ts;
-    } else {
-      l.card.approvalChannel = "";
-      l.card.approvalTs = "";
-    }
+    // Failed builds show on the board and in the morning message, not a DM (Jamie, 8 Dec 2026).
+    l.card.approvalChannel = "";
+    l.card.approvalTs = "";
     await save(l);
     await postInThread(l.channel, l.thread, `<@${l.card.requester}> I couldn't build this one first time. ${approverName} has been told and can ask me to try again.`);
   }

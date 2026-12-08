@@ -19,7 +19,7 @@
 import { allRequests, appOf, buildsRunning, dm, link, postInThread, save, startBuild, tellRequester, type Loaded } from "./actions";
 import { DONE_ELSEWHERE_FROM } from "./blocks";
 import { checkDoneElsewhere } from "./elsewhere";
-import { APPROVER_EMAIL, BOARD_URL, OWNER_EMAIL } from "./config";
+import { APPROVER_EMAIL, BOARD_URL, OWNER_EMAIL, deciderEmail, samStandsIn } from "./config";
 import { digestText } from "./board";
 import { boardItems, recentSpecs } from "./board-data";
 import { productionDeploy } from "./github";
@@ -87,8 +87,7 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
         await postInThread(l.channel, l.thread, `<@${c.requester}> I've closed this for now. Reply here any time to pick it up again.`);
         r.closed++;
       } else if (what === "remind") {
-        // Jamie's waiting items are in his morning message and on the board (Jamie, 8 Dec 2026): only Sam gets a reminder.
-        if (c.stage === "approval" && c.approver === "sam") await dm(APPROVER_EMAIL, `Reminder: still waiting for your approval of "${c.summary?.title ?? "a request"}". ${await link(l)}`);
+        // Waiting items are in Jamie's and Sam's morning messages and on the board: no reminder DM (Jamie, 8 Dec 2026).
         c.reminded = true;
         await save(l);
         r.reminded++;
@@ -101,7 +100,7 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
         c.stage = "failed";
         c.note = "The build didn't report back within 2 hours.";
         await save(l);
-        await dm(OWNER_EMAIL, `A build didn't report back within 2 hours: "${c.summary?.title}". Check the "App request build" run on GitHub. ${await link(l)}`);
+        await dm(deciderEmail(now), `A build didn't report back within 2 hours: "${c.summary?.title}". Check the "App request build" run on GitHub. ${await link(l)}`);
         r.failures++;
         report(new Error(`Build for ${l.card.app} #${c.issue} didn't report back`), "tick.build_timeout");
       } else if (what === "look_timeout") {
@@ -124,12 +123,12 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
           c.stage = "failed";
           c.note = "It merged but the live deploy failed.";
           await save(l);
-          await dm(OWNER_EMAIL, `The live deploy failed for "${c.summary?.title}" (${appOf(l).name}). ${d.url} ${await link(l)}`);
+          await dm(deciderEmail(now), `The live deploy failed for "${c.summary?.title}" (${appOf(l).name}). ${d.url} ${await link(l)}`);
           r.failures++;
         } else if (now - c.mergedAt > DEPLOY_WARN && !c.nudged) {
           c.nudged = true; // reused as "Jamie has been told the deploy is slow"
           await save(l);
-          await dm(OWNER_EMAIL, `"${c.summary?.title}" was merged ${Math.round((now - c.mergedAt) / 60_000)} minutes ago and the live deploy hasn't shown up yet (${d.state}). ${await link(l)}`);
+          await dm(deciderEmail(now), `"${c.summary?.title}" was merged ${Math.round((now - c.mergedAt) / 60_000)} minutes ago and the live deploy hasn't shown up yet (${d.state}). ${await link(l)}`);
         }
       }
     } catch (err) {
@@ -142,7 +141,7 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
           c.nudged = true;
           await save(l);
           const why = err instanceof Error ? err.message.slice(0, 300) : String(err);
-          await dm(OWNER_EMAIL, `I can't check whether "${c.summary?.title}" (${appOf(l).name}) is live, so its thread is stuck on "Going live". The check fails with: ${why} ${await link(l)}`);
+          await dm(deciderEmail(now), `I can't check whether "${c.summary?.title}" (${appOf(l).name}) is live, so its thread is stuck on "Going live". The check fails with: ${why} ${await link(l)}`);
         } catch (e) {
           report(e, "tick.deploy_alert", { thread: l.thread });
         }
@@ -159,9 +158,15 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
   if (isDigestSlot(now)) {
     try {
       const since = now - (new Date(now).getUTCDay() === 1 ? 3 : 1) * 24 * 60 * 60_000; // Monday covers the weekend
-      const text = digestText(await boardItems(now, all), await recentSpecs(now), since, BOARD_URL);
-      if (text) await dm(OWNER_EMAIL, text);
-      r.digest = !!text;
+      // Sam gets one too (Jamie, 8 Dec 2026: Slack for the team, decisions on the board); Jamie's goes to Sam while he covers.
+      const items = await boardItems(now, all);
+      const specs = await recentSpecs(now);
+      const to: [string, "jamie" | "sam"][] = samStandsIn(now) ? [[APPROVER_EMAIL, "sam"]] : [[OWNER_EMAIL, "jamie"], [APPROVER_EMAIL, "sam"]];
+      for (const [email, column] of to) {
+        const text = digestText(items, specs, since, BOARD_URL, column);
+        if (text) await dm(email, text);
+        r.digest ||= !!text;
+      }
     } catch (err) {
       r.failures++;
       report(err, "tick.digest");
