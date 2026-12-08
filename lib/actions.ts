@@ -63,7 +63,7 @@ export function markChanged(): void {
 export async function save(l: Loaded): Promise<void> {
   markChanged();
   const app = appByKey(l.card.app);
-  const blocks = cardBlocks(l.card, app, { channel: l.channel, thread: l.thread });
+  const blocks = cardBlocks(l.card, app);
   const full = metaBytes(cardMeta(l.card));
   for (const max of [CARD_META_MAX, CARD_META_TIGHT]) {
     const stored = fitCard(l.card, max);

@@ -17,7 +17,6 @@
  * It stops itself at 50 s and logs INCOMPLETE (rule 2). One failure doesn't stop the rest; failures are counted (rule 1).
  */
 import { allRequests, appOf, buildsRunning, dm, link, postInThread, save, startBuild, tellRequester, type Loaded } from "./actions";
-import { DONE_ELSEWHERE_FROM } from "./blocks";
 import { checkDoneElsewhere } from "./elsewhere";
 import { APPROVER_EMAIL, BOARD_URL, OWNER_EMAIL, deciderEmail, samStandsIn } from "./config";
 import { digestText } from "./board";
@@ -36,10 +35,10 @@ const BUDGET = 50_000;
 export type TickResult = { nudged: number; closed: number; reminded: number; started: number; live: number; doneElsewhere: number; failures: number; incomplete: boolean; digest: boolean };
 
 /** A card waiting on Jamie that was drawn without the "Done elsewhere" button. Pure, tested. */
+/** A card still showing the old Done elsewhere button: redrawn once without it (Jamie, 8 Dec 2026). Idempotent. */
 export function needsDoneButton(l: Loaded): boolean {
-  if (!DONE_ELSEWHERE_FROM.includes(l.card.stage)) return false;
   const card = l.messages.find((m) => m.ts === l.cardTs);
-  return !!card && !JSON.stringify(card.blocks ?? []).includes("done_elsewhere");
+  return !!card && JSON.stringify(card.blocks ?? []).includes("done_elsewhere");
 }
 
 /** What the cron should do with one request. Pure, tested. */
@@ -71,7 +70,7 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
     }
     try {
       const c = l.card;
-      // Cards drawn before the "Done elsewhere" button existed get it once (23 Nov 2026). Idempotent.
+      // Cards drawn with the old "Done elsewhere" button lose it once (8 Dec 2026). Idempotent.
       if (needsDoneButton(l)) await save(l);
       const what = due(l, now);
       if (!what) continue;

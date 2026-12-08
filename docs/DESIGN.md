@@ -321,6 +321,10 @@ after Jamie wrote "I'm checking this one now", Rosie's reply to him made the bot
   on every request) and a "Leave it to me" button (one more tap; joining in already says it).
 
 ## The App requests board (Jamie, 8 Dec 2026)
+- **No decision buttons in Slack threads** (Jamie, 8 Dec 2026 evening, on Will's M&D grill: "why was that button in
+  Slack?"). Sam's Grill it / Keep it small / Park is on the board only; the thread just says Sam is deciding on the
+  Team Dashboard, then shows the outcome. The status card's "Done elsewhere (Jamie)" button is gone; the cron redraws
+  old cards once without it. The team's own buttons stay (Yes that's it, Keep it small, confirm).
 - **Clear** (Jamie, 8 Dec 2026, "how do I get rid of these? They're obvs out of date"): any card waiting on the team
   (a question that errored, a requester who never answered, a "couldn't tell" answer) has a Clear button for Jamie or
   Sam. It closes the request quietly (no thread post, no DM); a reply in the thread reopens it, as with "closed".

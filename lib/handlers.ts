@@ -308,6 +308,8 @@ async function startLook(l: Loaded, app: NonNullable<ReturnType<typeof appByKey>
 const rootOf = (l: Loaded) => l.messages.find((m) => m.ts === l.thread)?.text ?? "";
 const isStepUp = (l: Loaded) => l.card.scope !== "new_idea";
 
+const GATE_ASKED = "This is a bigger idea, so I've asked Sam on the Team Dashboard whether it should get the full grill. I'll carry on here once it's decided.";
+
 /** Sam's buttons for a request that's a new idea, or stepped up to one: in his DM, and in the thread. */
 async function toGate(l: Loaded, now = Date.now()): Promise<void> {
   const c = l.card;
@@ -316,13 +318,10 @@ async function toGate(l: Loaded, now = Date.now()): Promise<void> {
   c.askedAt = 0;
   const value = encodeRef(l);
   const name = await nameOf(c.requester);
-  const gate = gateBlocks({ name, asked: rootOf(l).slice(0, 600), after: c.after, why: c.scopeWhy, link: await link(l), value });
+  // The buttons are on the board only, never in the thread (Jamie, 8 Dec 2026: "why was that button in Slack?").
   const posted = isStepUp(l)
     ? await postInThread(l.channel, l.thread, `This is bigger than it looked. ${c.scopeWhy}`, stepUpBlocks({ requester: c.requester, why: c.scopeWhy, keepSmall: c.keepSmall, value }))
-    : await postInThread(l.channel, l.thread, `${name}'s idea: full grill?`, [
-        { type: "section", text: { type: "mrkdwn", text: "This is a bigger idea, so I've asked Sam whether it should get the full grill. I'll carry on here once he's looked." } },
-        ...gate,
-      ]);
+    : await postInThread(l.channel, l.thread, `${name}'s idea: full grill?`, [{ type: "section", text: { type: "mrkdwn", text: GATE_ASKED } }]);
   c.gateTs = posted;
   // Sam decides on the board, not in a DM (Jamie, 8 Dec 2026: Slack is for the team, decisions on the board).
   c.gateDmChannel = "";
@@ -362,7 +361,7 @@ async function settleGate(l: Loaded, outcome: string): Promise<void> {
     const text = isStepUp(l) ? `This is bigger than it looked. ${c.scopeWhy}` : `${name}'s idea: full grill?`;
     const thread = isStepUp(l)
       ? stepUpBlocks({ requester: c.requester, why: c.scopeWhy, keepSmall: c.keepSmall, value })
-      : [{ type: "section", text: { type: "mrkdwn", text: "This is a bigger idea, so I asked Sam whether it should get the full grill." } }, ...gate];
+      : [{ type: "section", text: { type: "mrkdwn", text: GATE_ASKED } }];
     await slack("chat.update", { channel: l.channel, ts: c.gateTs, text: `${text} ${outcome}`, blocks: done(thread) }).catch((e) => report(e, "gate.settle.thread"));
   }
   if (c.gateDmChannel && c.gateDmTs) await slack("chat.update", { channel: c.gateDmChannel, ts: c.gateDmTs, text: outcome, blocks: done(gate) }).catch((e) => report(e, "gate.settle.dm"));
