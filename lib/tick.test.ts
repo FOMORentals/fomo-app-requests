@@ -30,15 +30,9 @@ test("queued builds start, stuck builds time out, merged changes are checked", (
   assert.equal(due(req({ stage: "deploying" }), Date.now()), "check_deploy");
 });
 
-test("cards waiting on Jamie get the Done elsewhere button once", () => {
-  const ref = { channel: "C", thread: "1" };
-  const old = (stage: Card["stage"]): Loaded => ({ ...req({ stage }), messages: [{ ts: "2", blocks: [{ type: "section" }] }] });
-  assert.equal(needsDoneButton(old("proposal")), true);
-  assert.equal(needsDoneButton(old("handed")), true);
-  assert.equal(needsDoneButton(old("failed")), true);
-  assert.equal(needsDoneButton(old("live")), false);
-  const redrawn: Loaded = { ...req({ stage: "proposal" }), messages: [{ ts: "2", blocks: cardBlocks({ ...newCard("U1"), stage: "proposal" }, undefined, ref) }] };
+test("cards drawn with the old Done elsewhere button are redrawn once without it", () => {
+  const withButton: Loaded = { ...req({ stage: "proposal" }), messages: [{ ts: "2", blocks: [{ type: "actions", elements: [{ action_id: "done_elsewhere" }] }] }] };
+  assert.equal(needsDoneButton(withButton), true);
+  const redrawn: Loaded = { ...req({ stage: "proposal" }), messages: [{ ts: "2", blocks: cardBlocks({ ...newCard("U1"), stage: "proposal" }, undefined) }] };
   assert.equal(needsDoneButton(redrawn), false);
-  const live = cardBlocks({ ...newCard("U1"), stage: "live" }, undefined, ref);
-  assert.ok(!JSON.stringify(live).includes("done_elsewhere"));
 });
