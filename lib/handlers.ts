@@ -22,7 +22,7 @@ import {
   type Built,
   type Verdict,
 } from "./blocks";
-import { APPROVER_EMAIL, MAX_CATCH_UPS, MAX_LOOKS, NOTES_FILES, OWNER_EMAIL, PRINCIPLES_FILE, QUESTIONS_REPO, appByKey, canLookInto, personByEmail } from "./config";
+import { APPROVER_EMAIL, MAX_CATCH_UPS, MAX_LOOKS, NOTES_FILES, OWNER_EMAIL, PRINCIPLES_FILE, decidesAsJamie, deciderEmail, QUESTIONS_REPO, appByKey, canLookInto, personByEmail } from "./config";
 import { assess, type Image } from "./claude";
 import { closeIssue, closePr, fileNow, mergePr, openQuestionIssue, overlapSinceBuilt, rebuild } from "./github";
 import { questionIssueBody, questionIssueTitle } from "./issue";
@@ -292,7 +292,7 @@ async function startLook(l: Loaded, app: NonNullable<ReturnType<typeof appByKey>
   // own "App question" workflow (code only) rather than fail the question, and tell Jamie (rule 1).
   const issue = await openQuestionIssue(QUESTIONS_REPO, title, body).catch(async (err) => {
     report(err, "question.open_questions_repo", { app: app.key });
-    await dm(OWNER_EMAIL, `Couldn't open a question in ${QUESTIONS_REPO} (${String(err).slice(0, 200)}), so it was looked into with code only. Check the App requests GitHub token covers ${QUESTIONS_REPO}.`).catch(() => {});
+    await dm(deciderEmail(), `Couldn't open a question in ${QUESTIONS_REPO} (${String(err).slice(0, 200)}), so it was looked into with code only. Check the App requests GitHub token covers ${QUESTIONS_REPO}.`).catch(() => {});
     return openQuestionIssue(app.repo, title, body);
   });
   c.stage = "looking";
@@ -378,7 +378,7 @@ type Who = { id: string; email: string; isOwner: boolean; isApprover: boolean };
 
 async function who(userId: string): Promise<Who> {
   const email = await userEmail(userId);
-  return { id: userId, email, isOwner: email === OWNER_EMAIL, isApprover: email === APPROVER_EMAIL };
+  return { id: userId, email, isOwner: decidesAsJamie(email), isApprover: email === APPROVER_EMAIL };
 }
 
 async function ephemeral(channel: string, user: string, text: string): Promise<void> {
@@ -730,7 +730,7 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
   // Looked up only where a repo is needed: a grilled idea has no app, and Done elsewhere must still work on it (8 Dec 2026).
   const app = () => appOf(l);
   if (callbackId === "done_elsewhere" && DONE_ELSEWHERE_FROM.includes(l.card.stage)) {
-    if ((await userEmail(userId)) !== OWNER_EMAIL) return;
+    if (!decidesAsJamie(await userEmail(userId))) return;
     const wasQuestion = isQuestion(l.card);
     if (l.card.stage === "failed" && l.card.issue) await closeIssue(app().repo, l.card.issue, "completed").catch((e) => report(e, "done_elsewhere.close_issue"));
     l.card.stage = wasQuestion ? "answered" : "live";
@@ -752,7 +752,7 @@ async function submitted(callbackId: string, ref: { channel: string; thread: str
     await settle(l.card.approvalChannel, l.card.approvalTs, title, text ? `Trying again with: "${text}"` : "Trying again.");
     await postInThread(l.channel, l.thread, text ? `Trying the build again. ${name} added: "${text}"` : "Trying the build again.");
   } else if (callbackId === "build_needs" && l.card.stage === "proposal") {
-    if ((await userEmail(userId)) !== OWNER_EMAIL) return;
+    if (!decidesAsJamie(await userEmail(userId))) return;
     const missing = missingNeeds(l.card.needs);
     for (const n of missing) n.value = missing.length === 1 ? text : `${name}: ${text}`;
     await postInThread(l.channel, l.thread, `${name} supplied what was needed: "${text}"`);

@@ -112,3 +112,9 @@ test("the morning message goes at 08:00 Cape Town on working days", () => {
   assert.equal(isDigestSlot(Date.parse("2026-12-08T06:22:00Z")), false);
   assert.equal(isDigestSlot(Date.parse("2026-12-12T06:07:00Z")), false); // Saturday
 });
+
+test("while Sam stands in, Jamie's cards show under Needs Sam and his morning message counts them", () => {
+  assert.equal(columnOf(card("proposal"), true), "sam");
+  assert.equal(columnOf(card("approval", { approver: "jamie" }), true), "sam");
+  assert.equal(columnOf(card("grilling"), true), "team");
+});

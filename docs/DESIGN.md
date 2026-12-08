@@ -334,3 +334,9 @@ proposal. Decided the same day ("Agree", then "build it"):
   board. Sent only when there's something. Alerts that something itself broke (build timed out, deploy failed or
   slow) still DM him (rule 1).
 - Sam's DMs are unchanged for now (handover to Sam comes later). The requester's thread is unchanged.
+
+## Sam covers while Jamie is away (Jamie, 8 Dec 2026)
+Jamie is away from 9 Dec 2026 for three weeks and chose "Sam covers everything": until `STAND_IN_UNTIL` in
+`lib/config.ts` (30 Dec 2026), Sam may press every button Jamie can (Build it, Ship it on customer-facing apps, Done
+elsewhere, supplying what a build needs), gets Jamie's 08:00 morning message and alerts, and Jamie's cards show under
+Needs Sam on the board. It switches back by itself on that date; to end early or extend, change the date.

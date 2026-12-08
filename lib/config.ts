@@ -17,6 +17,18 @@ export const PEOPLE: Person[] = [
 
 export const OWNER_EMAIL = "jamie@fomorentals.co.uk";
 export const APPROVER_EMAIL = "sam@fomorentals.co.uk";
+
+/**
+ * Jamie away from 9 Dec 2026 for three weeks: Sam covers everything Jamie decides (every button, Ship it on customer
+ * apps included), and gets Jamie's morning message and alerts; Jamie's cards show under Needs Sam (Jamie, 8 Dec 2026).
+ * Ends by itself at STAND_IN_UNTIL. To end early or extend, change the date.
+ */
+export const STAND_IN_UNTIL = Date.UTC(2026, 11, 30); // 30 Dec 2026, 00:00 UTC
+export const samStandsIn = (now = Date.now()): boolean => now < STAND_IN_UNTIL;
+/** Who gets Jamie's messages today. */
+export const deciderEmail = (now = Date.now()): string => (samStandsIn(now) ? APPROVER_EMAIL : OWNER_EMAIL);
+/** May press Jamie's buttons today. */
+export const decidesAsJamie = (email: string, now = Date.now()): boolean => email === OWNER_EMAIL || (samStandsIn(now) && email === APPROVER_EMAIL);
 /** Who can start a `/grill` (Jamie, 23 Nov 2026: only Sam). */
 export const GRILLERS = ["sam@fomorentals.co.uk"];
 
