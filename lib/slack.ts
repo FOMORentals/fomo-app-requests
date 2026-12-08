@@ -149,6 +149,13 @@ export async function dmChannel(userId: string): Promise<string> {
 let teamUrlCache: string | null = null;
 
 /** Link to a message, built from the workspace address (saves a chat.getPermalink call per message). */
+let teamIdCache = "";
+/** Opens the message in the Slack desktop app instead of the browser (Jamie, 8 Dec 2026, for the board's links). */
+export async function appMessageLink(channelId: string, ts: string): Promise<string> {
+  if (!teamIdCache) teamIdCache = (await slack<{ team_id: string }>("auth.test", {})).team_id;
+  return `slack://channel?team=${teamIdCache}&id=${channelId}&message=${ts}`;
+}
+
 export async function messageLink(channelId: string, ts: string, threadTs?: string): Promise<string> {
   if (!teamUrlCache) teamUrlCache = (await slack<{ url: string }>("auth.test", {})).url.replace(/\/$/, "");
   const base = `${teamUrlCache}/archives/${channelId}/p${ts.replace(".", "")}`;
