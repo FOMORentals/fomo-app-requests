@@ -340,3 +340,13 @@ Jamie is away from 9 Dec 2026 for three weeks and chose "Sam covers everything":
 `lib/config.ts` (30 Dec 2026), Sam may press every button Jamie can (Build it, Ship it on customer-facing apps, Done
 elsewhere, supplying what a build needs), gets Jamie's 08:00 morning message and alerts, and Jamie's cards show under
 Needs Sam on the board. It switches back by itself on that date; to end early or extend, change the date.
+
+## Slack for the team, the board for decisions (Jamie, 8 Dec 2026)
+"Slack should become the place where the team propose, questions, chat with the bot, but the team dashboard is where
+Sam and I should be making the decisions. Sam and I should be hassled as little as possible by Slack."
+- No decision DMs to Sam either: no proposal copy, Ready to ship, Couldn't build, reminder, Grill it gate DM or spec
+  link. Sam's Grill it / Keep it small / Park are on the board (and still in the thread, where the requester sees them).
+- Jamie and Sam each get one 08:00 (Cape Town) morning message on working days: what waits on them, what went live,
+  what was found broken, new specs. Silent when empty. While Sam covers, only Sam gets one.
+- Kept as DMs, because nothing may fail silently: a build that never reports back, a failed or missing live deploy,
+  a broken question hand-off. They go to Jamie, or Sam while he covers.

@@ -118,3 +118,7 @@ test("while Sam stands in, Jamie's cards show under Needs Sam and his morning me
   assert.equal(columnOf(card("approval", { approver: "jamie" }), true), "sam");
   assert.equal(columnOf(card("grilling"), true), "team");
 });
+
+test("Sam's Grill it / Keep it small / Park are on the board", () => {
+  assert.deepEqual(actionsOf(card("gate")), ["gate_grill", "gate_small", "gate_park"]);
+});

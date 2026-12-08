@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60_000;
 
 export type Column = "team" | "jamie" | "sam" | "building" | "done";
 
-export type BoardAction = "build_it" | "not_now" | "decline" | "approve" | "changes" | "reject" | "retry" | "drop" | "done_elsewhere";
+export type BoardAction = "build_it" | "not_now" | "decline" | "approve" | "changes" | "reject" | "retry" | "drop" | "done_elsewhere" | "gate_grill" | "gate_small" | "gate_park";
 
 /** Actions that need a few words from the person (the Slack buttons open a form for these). */
 export const NEEDS_TEXT: BoardAction[] = ["decline", "changes", "reject"];
@@ -70,6 +70,7 @@ function baseColumn(c: Card): Column {
 /** The buttons the board shows for a request. Who may press them is checked again when they are pressed. Pure. */
 export function actionsOf(c: Card): BoardAction[] {
   const a: BoardAction[] = [];
+  if (c.stage === "gate") a.push("gate_grill", "gate_small", "gate_park");
   if (c.stage === "proposal") a.push("build_it", "not_now", "decline");
   if (c.stage === "approval") a.push("approve", "changes", "reject");
   if (c.stage === "failed") a.push("retry", "drop");

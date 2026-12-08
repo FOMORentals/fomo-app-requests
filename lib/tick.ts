@@ -19,7 +19,7 @@
 import { allRequests, appOf, buildsRunning, dm, link, postInThread, save, startBuild, tellRequester, type Loaded } from "./actions";
 import { DONE_ELSEWHERE_FROM } from "./blocks";
 import { checkDoneElsewhere } from "./elsewhere";
-import { APPROVER_EMAIL, BOARD_URL, deciderEmail, samStandsIn } from "./config";
+import { APPROVER_EMAIL, BOARD_URL, OWNER_EMAIL, deciderEmail, samStandsIn } from "./config";
 import { digestText } from "./board";
 import { boardItems, recentSpecs } from "./board-data";
 import { productionDeploy } from "./github";
@@ -87,8 +87,7 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
         await postInThread(l.channel, l.thread, `<@${c.requester}> I've closed this for now. Reply here any time to pick it up again.`);
         r.closed++;
       } else if (what === "remind") {
-        // Jamie's waiting items are in his morning message and on the board (Jamie, 8 Dec 2026): only Sam gets a reminder.
-        if (c.stage === "approval" && c.approver === "sam") await dm(APPROVER_EMAIL, `Reminder: still waiting for your approval of "${c.summary?.title ?? "a request"}". ${await link(l)}`);
+        // Waiting items are in Jamie's and Sam's morning messages and on the board: no reminder DM (Jamie, 8 Dec 2026).
         c.reminded = true;
         await save(l);
         r.reminded++;
@@ -159,9 +158,15 @@ export async function runTick(now = Date.now()): Promise<TickResult> {
   if (isDigestSlot(now)) {
     try {
       const since = now - (new Date(now).getUTCDay() === 1 ? 3 : 1) * 24 * 60 * 60_000; // Monday covers the weekend
-      const text = digestText(await boardItems(now, all), await recentSpecs(now), since, BOARD_URL, samStandsIn(now) ? "sam" : "jamie");
-      if (text) await dm(deciderEmail(now), text);
-      r.digest = !!text;
+      // Sam gets one too (Jamie, 8 Dec 2026: Slack for the team, decisions on the board); Jamie's goes to Sam while he covers.
+      const items = await boardItems(now, all);
+      const specs = await recentSpecs(now);
+      const to: [string, "jamie" | "sam"][] = samStandsIn(now) ? [[APPROVER_EMAIL, "sam"]] : [[OWNER_EMAIL, "jamie"], [APPROVER_EMAIL, "sam"]];
+      for (const [email, column] of to) {
+        const text = digestText(items, specs, since, BOARD_URL, column);
+        if (text) await dm(email, text);
+        r.digest ||= !!text;
+      }
     } catch (err) {
       r.failures++;
       report(err, "tick.digest");
