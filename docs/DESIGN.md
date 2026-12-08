@@ -324,7 +324,9 @@ after Jamie wrote "I'm checking this one now", Rosie's reply to him made the bot
 - **Clear** (Jamie, 8 Dec 2026, "how do I get rid of these? They're obvs out of date"): any card waiting on the team
   (a question that errored, a requester who never answered, a "couldn't tell" answer) has a Clear button for Jamie or
   Sam. It closes the request quietly (no thread post, no DM); a reply in the thread reopens it, as with "closed".
-  Clicking a card on the board also opens its Slack thread.
+  Clicking a card on the board opens a pop-up with the conversation (people and this bot, status card and other bots
+  left out; one Slack read on open, `/api/board/thread`), its buttons, and Open in Slack (Jamie, 8 Dec 2026: "a pop up
+  that cleanly shows the conversation", replacing the jump to Slack the same day).
 Jamie found the Slack side too much: about 77 messages to him in two weeks across six places, and a 300-word
 proposal. Decided the same day ("Agree", then "build it"):
 - **Jamie and Sam see and decide on a board**, the "App requests" tab on the Team Dashboard (Jamie and Sam only):
