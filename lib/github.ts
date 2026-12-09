@@ -45,9 +45,13 @@ export const BUILD_LABEL = "app-request";
 /** Starts the repo's "App question" workflow: Claude reads the code, read only, and reports what it found. */
 export const QUESTION_LABEL = "app-question";
 
+/** Starts the "Weekly sales review" workflow in the questions repo (/sales-review, Jamie 9 Dec 2026). */
+export const SALES_REVIEW_LABEL = "sales-review";
+
 const LABELS: Record<string, { color: string; description: string }> = {
   [BUILD_LABEL]: { color: "5319e7", description: "Built by Claude from #app-requests" },
   [QUESTION_LABEL]: { color: "0e8a16", description: "Looked into by Claude from #app-requests (read only)" },
+  [SALES_REVIEW_LABEL]: { color: "d85a30", description: "Weekly sales review pack, asked for with /sales-review" },
 };
 
 async function ensureLabel(repo: string, name = BUILD_LABEL): Promise<void> {
@@ -65,6 +69,15 @@ export async function openQuestionIssue(repo: string, title: string, body: strin
   const res = await gh(`/repos/${OWNER}/${repo}/issues`, { method: "POST", body: { title, body } });
   const issue = (await res.json()) as { number: number; html_url: string };
   await gh(`/repos/${OWNER}/${repo}/issues/${issue.number}/labels`, { method: "POST", body: { labels: [QUESTION_LABEL] } });
+  return { number: issue.number, url: issue.html_url };
+}
+
+/** Opens an issue and labels it, which starts the workflow listening for that label. */
+export async function openLabelledIssue(repo: string, label: string, title: string, body: string): Promise<{ number: number; url: string }> {
+  await ensureLabel(repo, label);
+  const res = await gh(`/repos/${OWNER}/${repo}/issues`, { method: "POST", body: { title, body } });
+  const issue = (await res.json()) as { number: number; html_url: string };
+  await gh(`/repos/${OWNER}/${repo}/issues/${issue.number}/labels`, { method: "POST", body: { labels: [label] } });
   return { number: issue.number, url: issue.html_url };
 }
 

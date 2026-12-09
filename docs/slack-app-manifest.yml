@@ -23,6 +23,10 @@ features:
       description: Sam only. Get grilled on an idea; the spec goes to Jamie
       usage_hint: "[your idea]"
       should_escape: false
+    - command: /sales-review
+      url: APP_URL/api/slack/commands
+      description: Sam and Jamie. This week's sales review pack, by DM
+      should_escape: false
 oauth_config:
   scopes:
     bot:
