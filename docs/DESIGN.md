@@ -365,3 +365,12 @@ Sam and I should be making the decisions. Sam and I should be hassled as little 
   what was found broken, new specs. Silent when empty. While Sam covers, only Sam gets one.
 - Kept as DMs, because nothing may fail silently: a build that never reports back, a failed or missing live deploy,
   a broken question hand-off. They go to Jamie, or Sam while he covers.
+
+## Weekly sales review, `/sales-review` (Jamie, 9 Dec 2026)
+- While Jamie is away, Sam runs the Wednesday 11:00 bookings meeting. The sales review pack (HTML + PDF) arrives in
+  Sam's Slack DM from this app every Wednesday at 08:17 UK, and `/sales-review` gets a fresh one any time (about 20
+  minutes). Only Sam and Jamie may use it or receive it: it shows each bookie's numbers.
+- The pack is built by the "Weekly sales review" workflow in FOMORentals/fomo-app-questions (read-only HubSpot, Jamie's
+  skill and builder). This app only opens the request (an issue labelled `sales-review`) and delivers the files; the
+  Slack token stays here (`/api/sales-review/callback`, signed with QUESTION_CALLBACK_SECRET).
+- A failed run DMs the person who would have got the pack, and Sentry.
