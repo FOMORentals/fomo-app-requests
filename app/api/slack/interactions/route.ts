@@ -3,6 +3,7 @@ import { handleGrillInteraction, isGrillAction } from "@/lib/grill/handlers";
 import { handleInteraction } from "@/lib/handlers";
 import { handleListingInteraction, isListingAction } from "@/lib/listings/handlers";
 import { report } from "@/lib/report";
+import { handleSalesReviewForm, isSalesReviewForm } from "@/lib/sales-review";
 import { verifySlackSignature } from "@/lib/slack";
 import { refreshTrackerIfChanged } from "@/lib/tracker";
 
@@ -16,7 +17,10 @@ export async function POST(req: Request) {
   try {
     // Website listings (/list-kit) have their own buttons and form, all named lk_…
     // Sam's grill buttons are named grill_…
-    const body = isGrillAction(payload)
+    // The /sales-review dates form (Jamie, 9 Dec 2026).
+    const body = isSalesReviewForm(payload)
+      ? await handleSalesReviewForm(payload)
+      : isGrillAction(payload)
       ? await handleGrillInteraction(payload)
       : isListingAction(payload)
         ? await handleListingInteraction(payload)
