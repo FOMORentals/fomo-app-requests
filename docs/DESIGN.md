@@ -367,6 +367,8 @@ Sam and I should be making the decisions. Sam and I should be hassled as little 
   a broken question hand-off. They go to Jamie, or Sam while he covers.
 
 ## Weekly sales review, `/sales-review` (Jamie, 9 Dec 2026)
+- `/sales-review` opens a form with a start and end date (Jamie, 9 Dec 2026): start defaults to the day of the last
+  Wednesday pack (then it starts exactly where that pack stopped), end to today; at most 120 days.
 - While Jamie is away, Sam runs the Wednesday 11:00 bookings meeting. The sales review pack (HTML + PDF) arrives in
   Sam's Slack DM from this app every Wednesday at 08:17 UK, and `/sales-review` gets a fresh one any time (about 20
   minutes). Only Sam and Jamie may use it or receive it: it shows each bookie's numbers.
